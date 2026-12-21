@@ -1,0 +1,43 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Nix / direnv
+result
+result-*
+.direnv/
+
+# Datasets, shards, and model artifacts
+data/raw/
+data/shards/
+*.bin
+*.npy
+*.npz
+*.parquet
+*.jsonl
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.gguf
+checkpoints/
+
+# Experiment logs
+logs/
+runs/
+wandb/
+mlruns/
+
+# Editor and OS
+.DS_Store
+*.swp
+*.swo
+.vscode/
+.idea/
