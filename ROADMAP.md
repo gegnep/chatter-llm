@@ -67,12 +67,22 @@ Calibrate exact token budgets after measuring real tok/s on dual R9700s in Stage
 - Track quantitative metrics across stages: held-out web and chat perplexity, emote fertility, repetition rate, and inference latency.
 - Build a side-by-side interactive chat arena comparing the from-scratch model against the existing fine-tuned Twitch bot.
 
+## Bot Design Decisions (Stage 0 Brainstorm)
+
+Captured from initial design discussion; revisit as real data and evals come in:
+
+- **Base -> persona split:** Pretrain and mid-train an **English-only** general Twitch chatter base model across broad channels, then post-train (SFT/DPO) into a specific channel or persona targeting contextual relevance (beating the existing bot's ~50/50 off-topic rate).
+- **Chat mix:** Blend active online and offline chats (offline chats are high-value self-contained chatter-to-chatter text) across larger streamers and smaller conversational channels, weighted toward conversational chat so emote spam does not collapse generation into repetition loops.
+- **Chat window serialization:** Prepend lightweight metadata (`category`, `title`, channel pace/size; no 1,000-emote header dump) and rewrite raw usernames to window-local IDs (`u1`, `u2`, `mod1`, `broadcaster`) with matching `@u1` mentions plus `<|pause|>` time-gap markers for inactivity chime-ins.
+- **Reserved special tokens:** Bake core chat tags (`<|meta|>`, `<|chat|>`, `<|msg|>`, `<|end|>`, `<|pause|>`) plus future experiment tags (`<|think|>`, `</|think|>`, `<|tool_call|>`, `</|tool_call|>`, `<|tool_result|>`, `</|tool_result|>`) and ~32-64 `<|reserved_N|>` slots into the Stage 1 tokenizer so `V` stays a clean multiple of 64/128 (e.g., `32,768`).
+- **Deferred future experiments:** Vision adapter, micro-thought reasoning (`10-20` tokens) / single-tool calling in Stage 4, and looped/recurrent-depth transformers.
+
 ## Open Design Decisions
 
 Settle these when reaching their respective stages rather than guessing upfront:
 
-- **Homelab runtime and sync:** Nix `flake.nix` vs. Podman ROCm image on `homelab`, plus `git` vs. `rsync` workflow from local workstation.
+- **Homelab runtime and sync:** Starting with pure Nix `flake.nix` (`devShells.default` CPU + `devShells.rocm` with cached `torchWithRocm`) plus `scripts/homelab-run.sh` (`rsync` + SSH into `nix develop path:.#rocm`). Fallback to `uv` + official `rocm7.2` wheels if nixpkgs `torchWithRocm` lacks `gfx1201` kernels.
 - **Vocab size:** Likely 16k-32k rather than 48k at 100M-450M scale (a 48k tied embedding table at `d_model = 1024` costs ~49M params and inflates logits VRAM).
-- **Base pretraining mix and context length:** Ratio of FineWeb-Edu vs. general/conversational web text; context window (1024 vs. 2048 tokens).
+- **Base pretraining mix and context length:** Ratio of FineWeb-Edu vs. general/conversational web text; pretrain fast at `1024` or `2048`, extend to `4096` in mid-training via RoPE `theta` if needed.
 - **Experiment tracking:** Local JSONL/plots vs. TensorBoard vs. W&B.
 - **Synthetic data and judging helpers:** Option to use local `llama-swap` models on `homelab` or external APIs later for log anonymization, filtering, and preference pair generation.

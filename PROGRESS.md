@@ -2,25 +2,26 @@
 
 ## Current Status
 
-- **Active stage:** Stage 0 (not started)
+- **Active stage:** Stage 0 complete; ready for Stage 1 (Custom Byte-Level BPE Tokenizer)
 - **Next step:**
-  1. Decide the PyTorch + ROCm runtime on `homelab` (Nix vs. Podman) and local-to-homelab code sync workflow.
-  2. Write and run a minimal dual-R9700 smoke test (DDP all-reduce, `bf16` matmuls, SDPA forward/backward backend check, baseline throughput).
+  1. Inspect a real sample of Twitch chat logs to finalize cleaning rules, metadata/special tokens, and vocab size (`V`).
+  2. Implement a pure-Python byte-level BPE trainer on a small slice to master merge mechanics before training the full tokenizer.
 
 ## Verified Environment Snapshot (`2026-12-21`)
 
-- **Local repo:** `/home/pengeg/dev/chatter-llm` (NixOS workstation)
+- **Local repo:** `/home/pengeg/dev/chatter-llm` (NixOS workstation, local AMD RX 9070 XT `gfx1201`)
+- **Runtime and sync:** Pure Nix `flake.nix` (`devShells.default` / `.#rocm` using cached `python313Packages.torchWithRocm`, plus `.#cpu` fallback) + `scripts/homelab-run.sh` (`rsync` + SSH into `nix develop path:.#rocm` with `rocm-smi` VRAM check)
 - **Training host:** `ssh homelab` (NixOS, Linux 7.3.1)
   - **GPUs:** 2x AMD Radeon AI PRO R9700 (`gfx1201`, ~31.86 GiB VRAM each); 1x Intel Arc A310 (non-ROCm)
   - **CPU / RAM:** AMD Ryzen 5 3600 (6C/12T), 62 GiB RAM, 31 GiB swap
   - **Free disk:** 386 GiB NVMe (`/` and `/home`), 1.7 TiB HDD (`/backup`)
   - **Active GPU service to watch:** `llama-swap.service` (~57 MiB VRAM/GPU when idle)
-  - **Container runtime:** `podman` (existing `unsloth-studio-rocm` pattern)
+  - **Container runtime:** `podman` (not needed for PyTorch; pure Nix `torchWithRocm` works natively on `gfx1201`)
 
 ## Milestones
 
 - [x] `2026-12-21`: Repo tutor rules, fact-checked roadmap, progress tracker, and `.gitignore` created; `homelab` hardware verified.
-- [ ] Stage 0: ROCm + PyTorch environment and dual-R9700 smoke test passing.
+- [x] `2026-12-21`: Stage 0: Pure Nix ROCm + PyTorch environment (`flake.nix` + `scripts/homelab-run.sh`) and dual-R9700 smoke test passing.
 - [ ] Stage 1: Custom BPE tokenizer implemented and trained.
 - [ ] Stage 2: Decoder-only Transformer modules built and verified.
 - [ ] Stage 3: Base pretraining and Twitch mid-training runs completed.
@@ -31,11 +32,13 @@
 
 | Metric | Value | Notes |
 | --- | --- | --- |
-| PyTorch + ROCm version | TBD | Set in Stage 0 |
-| Working SDPA backends (`gfx1201`) | TBD | Forward + backward verified |
-| Dual-GPU DDP all-reduce bandwidth | TBD | PCIe across GPU 0 and GPU 1 |
-| Sanity model throughput (tok/s) | TBD | Measure before sizing 450M run |
+| PyTorch + ROCm version | PyTorch `2.15.0` / HIP `7.2.53211` | Cached `nixos-unstable` `python313Packages.torchWithRocm` |
+| Single-GPU `bf16` GEMM (`4096x4096`) | `129.3 TFLOPS` | GPU 0 R9700 (`gfx1201`); ~258 TFLOPS combined |
+| Working SDPA backends (`gfx1201`) | All 3 pass fwd+bwd (`bf16`, causal) | `EFFICIENT_ATTENTION` `1.31 ms` (4.1x faster than `FLASH_ATTENTION` `5.32 ms`; `MATH` `24.47 ms`) |
+| Dual-GPU DDP all-reduce bandwidth | `8.77 GB/s` busbw (`30.6 ms` / 256 MiB) | RCCL over PCIe across GPU 0 and GPU 1; use `no_sync()` grad accum |
+| Sanity model throughput (tok/s) | TBD | Measure in Stage 2/3 once decoder is built |
 
 ## Session Log
 
 - **2026-12-21:** Initialized repo meta-files (`AGENTS.md`, `ROADMAP.md`, `PROGRESS.md`, `.gitignore`) with zero code skeleton. Fact-checked initial handoff notes and verified `homelab` dual-R9700 hardware via SSH.
+- **2026-12-21:** Brainstormed bot architecture (English-only general Twitch base -> post-trained persona, online+offline chat mix weighted conversational, window-local `u1`/`u2` IDs + `<|pause|>` + reserved `<|think|>`/`<|tool_call|>` slots). Built Stage 0 `flake.nix` + `scripts/homelab-run.sh` + `scripts/rocm_smoke_test.py` and verified all Stage 0 baselines on `homelab` dual R9700s.
