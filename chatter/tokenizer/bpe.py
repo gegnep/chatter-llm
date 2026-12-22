@@ -1,5 +1,15 @@
-def get_pair_counts(ids: list[int]) -> dict[tuple[int, int], int]:
-    counts = {}
+import re
+
+PRETOKEN_PATTERN = re.compile(
+    r"""'s|'t|'re|'ve|'m|'ll|'d| ?[A-Za-z]+| ?[0-9]{1,3}| ?[^\sA-Za-z0-9]+|\s+(?!\S)|\s+"""
+)
+
+
+def get_pair_counts(
+    ids: list[int],
+    counts: dict[tuple[int, int], int] | None = None,
+) -> dict[tuple[int, int], int]:
+    counts = {} if counts is None else counts
     for pair in zip(ids, ids[1:]):
         counts[pair] = counts.get(pair, 0) + 1
     return counts
@@ -25,16 +35,19 @@ class ByteBPE:
 
     def train(self, text: str, vocab_size: int) -> None:
         assert vocab_size >= 256
-        ids = list(text.encode("utf-8"))
+        chunks = PRETOKEN_PATTERN.findall(text)
+        chunk_ids = [list(c.encode("utf-8")) for c in chunks]
         num_merges = vocab_size - 256
 
         for step in range(num_merges):
-            counts = get_pair_counts(ids)
+            counts: dict[tuple[int, int], int] = {}
+            for ids in chunk_ids:
+                get_pair_counts(ids, counts)
             if not counts:
                 break
             best_pair = max(counts, key=counts.get)
             new_id = 256 + step
-            ids = merge_pair(ids, best_pair, new_id)
+            chunk_ids = [merge_pair(ids, best_pair, new_id) for ids in chunk_ids]
             self.merges[best_pair] = new_id
             self.vocab[new_id] = self.vocab[best_pair[0]] + self.vocab[best_pair[1]]
 
@@ -42,8 +55,8 @@ class ByteBPE:
         raw = b"".join(self.vocab[i] for i in ids)
         return raw.decode("utf-8", errors="replace")
 
-    def encode(self, text: str) -> list[int]:
-        ids = list(text.encode("utf-8"))
+    def _encode_chunk(self, chunk_bytes: bytes) -> list[int]:
+        ids = list(chunk_bytes)
         while len(ids) >= 2:
             counts = get_pair_counts(ids)
             best_pair = min(counts, key=lambda p: self.merges.get(p, float("inf")))
@@ -53,6 +66,13 @@ class ByteBPE:
             ids = merge_pair(ids, best_pair, new_id)
         return ids
 
+    def encode(self, text: str) -> list[int]:
+        chunks = PRETOKEN_PATTERN.findall(text)
+        out: list[int] = []
+        for c in chunks:
+            out.extend(self._encode_chunk(c.encode("utf-8")))
+        return out
+
 
 if __name__ == "__main__":
     print(get_pair_counts([10, 20, 10, 20, 30]))
@@ -60,7 +80,7 @@ if __name__ == "__main__":
     print(merge_pair([1, 1, 1], (1, 1), 256))
 
     tok = ByteBPE()
-    tok.train("KEKW KEKW KEKW Sadge Sadge KEK LULW", vocab_size=264)
+    tok.train("KEKW KEKW KEKW Sadge! Sadge? KEK LULW", vocab_size=264)
     for idx in range(256, len(tok.vocab)):
         print(idx, tok.vocab[idx])
     print("decoded:", tok.decode([259]))
