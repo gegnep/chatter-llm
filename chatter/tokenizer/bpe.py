@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 
 PRETOKEN_PATTERN = re.compile(
-    r"""'s|'t|'re|'ve|'m|'ll|'d| ?[A-Za-z]+| ?[0-9]{1,3}| ?[^\sA-Za-z0-9]+|\s+(?!\S)|\s+"""
+    r"""(?i:'s|'t|'re|'ve|'m|'ll|'d)| ?[0-9]?[A-Za-z]+[0-9]{0,2}| ?[0-9]{1,3}| ?[^\sA-Za-z0-9]+|\s+(?!\S)|\s+"""
 )
 
 
@@ -108,8 +108,7 @@ class ByteBPE:
 
     def save(self, path: str | Path) -> None:
         merges_list = [
-            [a, b, new_id]
-            for (a, b), new_id in sorted(self.merges.items(), key=lambda kv: kv[1])
+            [a, b, new_id] for (a, b), new_id in sorted(self.merges.items(), key=lambda kv: kv[1])
         ]
         payload = {
             "merges": merges_list,

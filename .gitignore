@@ -15,8 +15,7 @@ result-*
 .direnv/
 
 # Datasets, shards, and model artifacts
-data/raw/
-data/shards/
+data/
 *.bin
 *.npy
 *.npz

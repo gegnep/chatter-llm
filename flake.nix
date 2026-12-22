@@ -23,6 +23,9 @@
           torch
           numpy
           pytest
+          tokenizers
+          datasets
+          huggingface-hub
         ]
       );
 
@@ -31,6 +34,9 @@
           torchWithRocm
           numpy
           pytest
+          tokenizers
+          datasets
+          huggingface-hub
         ]
       );
       rocmShell = pkgs.mkShell {
