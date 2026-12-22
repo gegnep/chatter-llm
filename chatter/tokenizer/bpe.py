@@ -32,6 +32,8 @@ class ByteBPE:
     def __init__(self) -> None:
         self.merges: dict[tuple[int, int], int] = {}
         self.vocab: dict[int, bytes] = {i: bytes([i]) for i in range(256)}
+        self.special_tokens: dict[str, int] = {}
+        self.inverse_special_tokens: dict[int, str] = {}
 
     def train(self, text: str, vocab_size: int) -> None:
         assert vocab_size >= 256
@@ -52,8 +54,15 @@ class ByteBPE:
             self.vocab[new_id] = self.vocab[best_pair[0]] + self.vocab[best_pair[1]]
 
     def decode(self, ids: list[int]) -> str:
-        raw = b"".join(self.vocab[i] for i in ids)
-        return raw.decode("utf-8", errors="replace")
+        parts: list[bytes] = []
+        for i in ids:
+            if i in self.vocab:
+                parts.append(self.vocab[i])
+            elif i in self.inverse_special_tokens:
+                parts.append(self.inverse_special_tokens[i].encode("utf-8"))
+            else:
+                raise ValueError(f"unknown token id: {i}")
+        return b"".join(parts).decode("utf-8", errors="replace")
 
     def _encode_chunk(self, chunk_bytes: bytes) -> list[int]:
         ids = list(chunk_bytes)
@@ -66,12 +75,32 @@ class ByteBPE:
             ids = merge_pair(ids, best_pair, new_id)
         return ids
 
-    def encode(self, text: str) -> list[int]:
+    def _encode_ordinary(self, text: str) -> list[int]:
         chunks = PRETOKEN_PATTERN.findall(text)
         out: list[int] = []
         for c in chunks:
             out.extend(self._encode_chunk(c.encode("utf-8")))
         return out
+
+    def encode(self, text: str) -> list[int]:
+        if not self.special_tokens:
+            return self._encode_ordinary(text)
+
+        pattern = "(" + "|".join(re.escape(s) for s in self.special_tokens) + ")"
+        out: list[int] = []
+        for part in re.split(pattern, text):
+            if part in self.special_tokens:
+                out.append(self.special_tokens[part])
+            elif part:
+                out.extend(self._encode_ordinary(part))
+        return out
+
+    def register_special_tokens(self, tokens: list[str]) -> None:
+        next_id = len(self.vocab) + len(self.special_tokens)
+        for tok in tokens:
+            self.special_tokens[tok] = next_id
+            self.inverse_special_tokens[next_id] = tok
+            next_id += 1
 
 
 if __name__ == "__main__":
@@ -93,3 +122,13 @@ if __name__ == "__main__":
     )
     assert tok.decode(encoded) == sample
     print("round trip good")
+    tok.register_special_tokens(
+        ["<|meta|>", "<|chat|>", "<|msg|>", "<|end|>", "<|pause|>"]
+    )
+    chat = "<|msg|> u1: KEKW <|end|><|pause|><|msg|> u2: Sadge <|end|>"
+    chat_ids = tok.encode(chat)
+    print("chat_ids:", chat_ids)
+    assert tok.special_tokens["<|msg|>"] in chat_ids
+    assert tok.special_tokens["<|pause|>"] in chat_ids
+    assert tok.decode(chat_ids) == chat
+    print("special tokens round-trip OK!")
