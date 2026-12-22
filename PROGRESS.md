@@ -2,10 +2,10 @@
 
 ## Current Status
 
-- **Active stage:** Stage 0 complete; ready for Stage 1 (Custom Byte-Level BPE Tokenizer)
+- **Active stage:** Stage 1 (Phase 1A complete; starting Phase 1B: real Twitch tokenizer and data cleaning)
 - **Next step:**
-  1. Inspect a real sample of Twitch chat logs to finalize cleaning rules, metadata/special tokens, and vocab size (`V`).
-  2. Implement a pure-Python byte-level BPE trainer on a small slice to master merge mechanics before training the full tokenizer.
+  1. Pull and inspect a real sample of Twitch chat logs to finalize cleaning rules, chat-window serialization (`<|meta|>`, `u1`/`u2`, `<|pause|>`), reserved special tokens, and vocab size (`V`).
+  2. Train the full-scale tokenizer on a web + Twitch chat blend and measure emote fertility and compression.
 
 ## Verified Environment Snapshot (`2026-12-21`)
 
@@ -41,4 +41,5 @@
 ## Session Log
 
 - **2026-12-21:** Initialized repo meta-files (`AGENTS.md`, `ROADMAP.md`, `PROGRESS.md`, `.gitignore`) with zero code skeleton. Fact-checked initial handoff notes and verified `homelab` dual-R9700 hardware via SSH.
-- **2026-12-21:** Brainstormed bot architecture (English-only general Twitch base -> post-trained persona, online+offline chat mix weighted conversational, window-local `u1`/`u2` IDs + `<|pause|>` + reserved `<|think|>`/`<|tool_call|>` slots). Built Stage 0 `flake.nix` + `scripts/homelab-run.sh` + `scripts/rocm_smoke_test.py` and verified all Stage 0 baselines on `homelab` dual R9700s.
+- **2026-12-21:** Brainstormed bot architecture (English-only general Twitch base -> post-trained persona, online+offline chat mix weighted conversational, window-local `u1`/`u2` IDs + `<|pause|>` + reserved `<|think|>`/`<|tool_call|>` slots). Built Stage 0 `flake.nix` + `scripts/homelab-run.sh` + `scripts/rocm_smoke_test.py` and verified all Stage 0 baselines on `homelab` dual R9700s (and local RX 9070 XT).
+- **2026-12-21:** Completed Stage 1A: hand-wrote `ByteBPE` (`chatter/tokenizer/bpe.py`) with regex pre-tokenization, atomic special tokens, post-train registration guard, and JSON `save`/`load`; added `tests/test_bpe.py` (5/5 passing) and `pyproject.toml`.
