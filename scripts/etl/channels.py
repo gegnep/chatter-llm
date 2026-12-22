@@ -41,6 +41,14 @@ EXTRA_CHANNELS = [
     "barbarousking",
     "dansgaming",
     "lirik",
+    "valkyrae",
+    "caseoh_",
+    "michaelreeves",
+    "willneff",
+    "fuslie",
+    "lilaggy",
+    "robcdee",
+    "mang0",
 ]
 
 ALL_CHANNELS = SEED_CHANNELS + [c for c in EXTRA_CHANNELS if c not in SEED_CHANNELS]

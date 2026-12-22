@@ -1,6 +1,6 @@
+import itertools
 import json
 import re
-
 from pathlib import Path
 
 PRETOKEN_PATTERN = re.compile(
@@ -13,7 +13,7 @@ def get_pair_counts(
     counts: dict[tuple[int, int], int] | None = None,
 ) -> dict[tuple[int, int], int]:
     counts = {} if counts is None else counts
-    for pair in zip(ids, ids[1:]):
+    for pair in itertools.pairwise(ids):
         counts[pair] = counts.get(pair, 0) + 1
     return counts
 
