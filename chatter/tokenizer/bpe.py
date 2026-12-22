@@ -1,4 +1,7 @@
+import json
 import re
+
+from pathlib import Path
 
 PRETOKEN_PATTERN = re.compile(
     r"""'s|'t|'re|'ve|'m|'ll|'d| ?[A-Za-z]+| ?[0-9]{1,3}| ?[^\sA-Za-z0-9]+|\s+(?!\S)|\s+"""
@@ -37,6 +40,7 @@ class ByteBPE:
 
     def train(self, text: str, vocab_size: int) -> None:
         assert vocab_size >= 256
+        assert not self.special_tokens, "register special tokens after train()"
         chunks = PRETOKEN_PATTERN.findall(text)
         chunk_ids = [list(c.encode("utf-8")) for c in chunks]
         num_merges = vocab_size - 256
@@ -102,33 +106,25 @@ class ByteBPE:
             self.inverse_special_tokens[next_id] = tok
             next_id += 1
 
+    def save(self, path: str | Path) -> None:
+        merges_list = [
+            [a, b, new_id]
+            for (a, b), new_id in sorted(self.merges.items(), key=lambda kv: kv[1])
+        ]
+        payload = {
+            "merges": merges_list,
+            "special_tokens": self.special_tokens,
+        }
+        Path(path).write_text(json.dumps(payload, indent=2), encoding="utf-8")
 
-if __name__ == "__main__":
-    print(get_pair_counts([10, 20, 10, 20, 30]))
-    print(merge_pair([10, 20, 10, 20, 30], (10, 20), 256))
-    print(merge_pair([1, 1, 1], (1, 1), 256))
-
-    tok = ByteBPE()
-    tok.train("KEKW KEKW KEKW Sadge! Sadge? KEK LULW", vocab_size=264)
-    for idx in range(256, len(tok.vocab)):
-        print(idx, tok.vocab[idx])
-    print("decoded:", tok.decode([259]))
-    sample = "KEKW Sadge LULW 💀"
-    encoded = tok.encode(sample)
-    print(
-        "encoded:",
-        encoded,
-        f"({len(sample.encode('utf-8'))} bytes -> {len(encoded)} tokens)",
-    )
-    assert tok.decode(encoded) == sample
-    print("round trip good")
-    tok.register_special_tokens(
-        ["<|meta|>", "<|chat|>", "<|msg|>", "<|end|>", "<|pause|>"]
-    )
-    chat = "<|msg|> u1: KEKW <|end|><|pause|><|msg|> u2: Sadge <|end|>"
-    chat_ids = tok.encode(chat)
-    print("chat_ids:", chat_ids)
-    assert tok.special_tokens["<|msg|>"] in chat_ids
-    assert tok.special_tokens["<|pause|>"] in chat_ids
-    assert tok.decode(chat_ids) == chat
-    print("special tokens round-trip OK!")
+    @classmethod
+    def load(cls, path: str | Path) -> "ByteBPE":
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        tok = cls()
+        for a, b, new_id in data["merges"]:
+            tok.merges[(a, b)] = new_id
+            tok.vocab[new_id] = tok.vocab[a] + tok.vocab[b]
+        for text, idx in data["special_tokens"].items():
+            tok.special_tokens[text] = idx
+            tok.inverse_special_tokens[idx] = text
+        return tok
