@@ -17,7 +17,7 @@ class ModelConfig:
     rope_theta: float = 10_000.0
     qk_norm: bool = True
     tie_embeddings: bool = True
-    sdpa_backend: str = "efficient"
+    sdpa_backend: str = "flash"
 
     @property
     def head_dim(self) -> int:
