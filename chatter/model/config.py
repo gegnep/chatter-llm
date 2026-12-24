@@ -41,13 +41,15 @@ class ModelConfig:
         ):
             raise ValueError("dimensions, norm_eps, and rope_theta must be positive")
         if self.d_model % self.n_heads != 0:
-            raise ValueError(f"{self.d_model} % {self.n_heads} must equal 0")
+            raise ValueError(f"d_model ({self.d_model}) % n_heads ({self.n_heads}) must equal 0")
         if self.n_heads % self.n_kv_heads != 0:
-            raise ValueError(f"{self.n_heads} % {self.n_kv_heads} must equal 0")
+            raise ValueError(
+                f"n_heads ({self.n_heads}) % n_kv_heads ({self.n_kv_heads}) must equal 0"
+            )
         if self.head_dim % 2 != 0:
-            raise ValueError(f"{self.head_dim} must be even")
+            raise ValueError(f"head_dim ({self.head_dim}) must be even")
         if self.sdpa_backend not in VALID_SDPA_BACKENDS:
-            raise ValueError(f"{self.sdpa_backend!r}")
+            raise ValueError(f"invalid sdpa backend: {self.sdpa_backend!r}")
 
     def estimate_params(self) -> int:
         params: int = 0
