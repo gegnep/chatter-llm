@@ -2,10 +2,11 @@
 
 ## Current Status
 
-- **Active stage:** Stage 1 complete; ready for Stage 2 (Modern Decoder-Only Architecture in Pure PyTorch)
+- **Active stage:** Stage 2 complete; ready for Stage 3 (Two-Phase Pretraining: Base + Twitch Mid-Training)
 - **Next step:**
-  1. Design and implement Stage 2 decoder components step-by-step in `chatter/model/`: `ModelConfig`, `RMSNorm`, `RoPE`, `GQA` (with QK-Norm and selectable SDPA backend), `SwiGLU` MLP, and full causal decoder stack with weight tying.
-  2. Validate each module with shape tests, causal mask leak checks, gradient checks, and `bf16` VRAM/throughput profiling on local RX 9070 XT and `homelab`.
+  1. Design and build the Stage 3 streaming shard pipeline: offline tokenization into `np.memmap` (`uint16`) shards for base web/conversational text and chronological Twitch chat windows (`<|meta|>`, `<|chat|>`, `<|msg|>`, `<|pause|>`).
+  2. Build the DDP pretraining loop (`chatter/train/`): `ddp.no_sync()` gradient accumulation, `torch.compile`, decoupled AdamW (`ndim >= 2` decay vs. `< 2` no decay), WSD/cosine LR schedule, gradient clipping, checkpointing/resume, and validation loss logging.
+  3. Run a `1B–2B` token Sanity baseline (`100.7M`, `~2–4 hr` on dual R9700s) before launching the `~9.3B–10B+` Target (`466.7M`) base + mid-training run.
 
 ## Verified Environment Snapshot (`2026-12-21`)
 
@@ -23,7 +24,7 @@
 - [x] `2026-12-21`: Repo tutor rules, fact-checked roadmap, progress tracker, and `.gitignore` created; `homelab` hardware verified.
 - [x] `2026-12-21`: Stage 0: Pure Nix ROCm + PyTorch environment (`flake.nix` + `scripts/homelab-run.sh`) and dual-R9700 smoke test passing.
 - [x] `2026-12-22`: Stage 1: Hand-written `ByteBPE` + production `32,768` Rust BPE tokenizer (`artifacts/chatter_bpe_32k.json`) trained and benchmarked against GPT-2 and Qwen3.
-- [ ] Stage 2: Decoder-only Transformer modules built and verified.
+- [x] `2026-12-25`: Stage 2: Pure-PyTorch `ChatterLM` decoder (`config`, `norm`, `rope`, `attention`, `mlp`, `model`), unit/GPU parity suite, and dual-R9700 `bf16` profiling completed.
 - [ ] Stage 3: Base pretraining and Twitch mid-training runs completed.
 - [ ] Stage 4: SFT and DPO/RL post-training completed.
 - [ ] Stage 5: Evaluation suite and side-by-side arena against existing bot.
@@ -34,10 +35,11 @@
 | --- | --- | --- |
 | PyTorch + ROCm version | PyTorch `2.15.0` / HIP `7.2.53211` | Cached `nixos-unstable` `python313Packages.torchWithRocm` |
 | Single-GPU `bf16` GEMM (`4096x4096`) | `129.3 TFLOPS` | GPU 0 R9700 (`gfx1201`); ~258 TFLOPS combined |
-| Working SDPA backends (`gfx1201`) | All 3 pass fwd+bwd (`bf16`, causal) | `EFFICIENT_ATTENTION` `1.31 ms` (4.1x faster than `FLASH_ATTENTION` `5.32 ms`; `MATH` `24.47 ms`) |
+| Working SDPA backends (`gfx1201`) | All 3 pass fwd+bwd (`bf16`, causal) | Stage 0 MHA: `EFFICIENT` `1.31 ms` vs. `FLASH` `5.32 ms`; Stage 2 Target GQA (`B=4, T=2048, d=1280`): `FLASH + enable_gqa=True` (`dh=64`) `11.13 ms` beats `EFFICIENT + repeat_interleave` (`15.54 ms`) and `dh=128` (`11.71 ms`); `ModelConfig.sdpa_backend` defaulted to `"flash"` |
 | Dual-GPU DDP all-reduce bandwidth | `8.77 GB/s` busbw (`30.6 ms` / 256 MiB) | RCCL over PCIe across GPU 0 and GPU 1; use `no_sync()` grad accum |
 | Custom tokenizer (`chatter-32k`) | `3.85` / `3.75` B/tok (Twitch / raw), `4.25` B/tok (Web), `1.24` emote fert (`19/25` 1-tok) | Beats `gpt2-50k` (`3.06` raw, `2.52` fert, `1/25`) and `qwen3-151k` (`2.89` raw, `2.76` fert, `2/25`) with 4.6x smaller vocab than Qwen3 |
-| Sanity model throughput (tok/s) | TBD | Measure in Stage 2/3 once decoder is built |
+| Sanity model (`100.7M`, `T=1024`) | `112,038 tok/s` (`74.0 TFLOPS`, `28.6%` MFU, `2.48 hr/1B`) | 2x R9700 DDP + `torch.compile`, `B=32`, `18.48 GiB` alloc (`B=16`: `111,514 tok/s`, `10.09 GiB`); eager `B=16`: `71,562 tok/s`, `18.02 GiB` |
+| Target model (`466.7M`, `T=2048`) | `32,393 tok/s` (`102.9 TFLOPS`, `39.8%` MFU, `8.58 hr/1B`) | 2x R9700 DDP + `torch.compile`, `B=8`, `28.11 GiB` alloc (zero activation checkpointing); eager max `B=4`: `18,096 tok/s`, `26.64 GiB` (`B=8` OOM) |
 
 ## Session Log
 
@@ -45,3 +47,4 @@
 - **2026-12-21:** Brainstormed bot architecture (English-only general Twitch base -> post-trained persona, online+offline chat mix weighted conversational, window-local `u1`/`u2` IDs + `<|pause|>` + reserved `<|think|>`/`<|tool_call|>` slots). Built Stage 0 `flake.nix` + `scripts/homelab-run.sh` + `scripts/rocm_smoke_test.py` and verified all Stage 0 baselines on `homelab` dual R9700s (and local RX 9070 XT).
 - **2026-12-21:** Completed Stage 1A: hand-wrote `ByteBPE` (`chatter/tokenizer/bpe.py`) with regex pre-tokenization, atomic special tokens, post-train registration guard, and JSON `save`/`load`; added `tests/test_bpe.py` (5/5 passing) and `pyproject.toml`.
 - **2026-12-22:** Completed Stage 1B: built multi-channel JustLog + FineWeb ETL (`scripts/etl/`), trained `32,768` byte-level BPE tokenizer (`chatter/tokenizer/train_full.py` -> `artifacts/chatter_bpe_32k.json`) with 64 special/reserved slots, and benchmarked held-out compression and emote fertility (`chatter/tokenizer/eval_tokenizer.py`).
+- **2026-12-23 to 2026-12-25:** Completed Stage 2: built and verified `chatter/model/` (`ModelConfig`, `RMSNorm`, `RotaryEmbedding`, `CausalSelfAttention` with QK-Norm and GQA, `SwiGLUMLP`, `TransformerBlock`, `ChatterLM` with weight tying and $1/\sqrt{2L}$ residual init) plus unit/GPU parity tests (`tests/test_config.py`, `test_norm.py`, `test_rope.py`, `test_attention.py`, `test_mlp.py`, `test_model.py`). Benchmarked real Target GQA shapes on `gfx1201` (`FLASH_ATTENTION` + native `enable_gqa=True` at `dh=64` beat `EFFICIENT_ATTENTION` + `repeat_interleave` and `dh=128`, flipping default `sdpa_backend` to `"flash"`). Built `scripts/profile_model.py` and profiled single/dual-GPU `bf16` throughput and VRAM on local RX 9070 XT and `homelab` 2x R9700 (`torch.compile` cut activation VRAM ~33-48% and unlocked Target `B=8` at `32.4k tok/s` / `39.8%` MFU).
