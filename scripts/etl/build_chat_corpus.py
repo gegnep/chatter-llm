@@ -26,7 +26,6 @@ from channels import KNOWN_BOTS
 INVISIBLE_RE = re.compile(r"[\u034f\u061c\u180e\u200b-\u200f\u2060\u2800\ufeff\U000e0000-\U000e007f]+")
 WHITESPACE_RE = re.compile(r"\s+")
 INLINE_URL_RE = re.compile(r"https?://\S+", re.IGNORECASE)
-TRAILING_ESCAPE_RE = re.compile(r"(?:\s*\\+)+$")
 MENTION_RE = re.compile(r"@([A-Za-z0-9_]{2,25})")
 
 # Detect automated channel/minigame bot outputs even when the bot username is custom
@@ -67,8 +66,7 @@ def parse_ts(raw: str) -> datetime:
 def clean_text(raw: str) -> str:
     text = INVISIBLE_RE.sub("", raw)
     text = INLINE_URL_RE.sub("", text)
-    text = TRAILING_ESCAPE_RE.sub("", text)
-    return WHITESPACE_RE.sub(" ", text).strip()
+    return WHITESPACE_RE.sub(" ", text).strip().rstrip(" \\")
 
 
 def extract_role(channel: str, user: str, badges: str) -> str:
