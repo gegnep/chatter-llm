@@ -11,9 +11,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import multiprocessing
+import os
 import random
 import sys
+import time
 from collections import Counter
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 
 import numpy as np
@@ -35,6 +39,58 @@ from build_chat_corpus import (
 from chatter.train.data import TOKEN_DTYPE, write_shard
 
 
+def _process_channel(
+    ch_dir: Path,
+    eval_days: int,
+    max_train_msgs: int,
+) -> tuple[str, list[tuple[str, str]], list[tuple[str, str]], dict[str, int], dict[str, int], float]:
+    t0 = time.perf_counter()
+    day_files = sorted(ch_dir.glob("*.json"))
+    ch = ch_dir.name
+    if not day_files:
+        return ch, [], [], {}, {}, 0.0
+
+    if eval_days > 0 and len(day_files) > eval_days:
+        train_files = day_files[:-eval_days]
+        eval_files = day_files[-eval_days:]
+    else:
+        train_files = day_files
+        eval_files = []
+
+    tr_rows, tr_stats = load_channel_rows(train_files, ch)
+    ev_rows, ev_stats = load_channel_rows(eval_files, ch)
+
+    if max_train_msgs > 0 and len(tr_rows) > max_train_msgs:
+        tr_rows = tr_rows[-max_train_msgs:]
+
+    stats: Counter = Counter()
+    stats.update(tr_stats)
+    stats.update(ev_stats)
+
+    tr_windows = split_into_windows(tr_rows)
+    ev_windows = split_into_windows(ev_rows)
+
+    train_rendered: list[tuple[str, str]] = []
+    for w in tr_windows:
+        rendered, pace = serialize_window(w)
+        if "<|msg|>" in rendered:
+            train_rendered.append((rendered, pace))
+
+    eval_rendered: list[tuple[str, str]] = []
+    for w in ev_windows:
+        rendered, pace = serialize_window(w)
+        if "<|msg|>" in rendered:
+            eval_rendered.append((rendered, pace))
+
+    info = {
+        "train_days": len(train_files),
+        "eval_days": len(eval_files),
+        "train_windows": len(train_rendered),
+        "eval_windows": len(eval_rendered),
+    }
+    return ch, train_rendered, eval_rendered, dict(stats), info, time.perf_counter() - t0
+
+
 def tokenize_and_write_shards(
     windows: list[str],
     tok: Tokenizer,
@@ -47,6 +103,8 @@ def tokenize_and_write_shards(
     batch_size: int = 1024,
 ) -> list[dict[str, object]]:
     out_dir.mkdir(parents=True, exist_ok=True)
+    print(f"[Twitch] Tokenizing {len(windows):,} {prefix} windows...", flush=True)
+    t0 = time.perf_counter()
     buf = np.empty(shard_tokens, dtype=TOKEN_DTYPE)
     pos = 0
     shard_idx = 0
@@ -68,7 +126,10 @@ def tokenize_and_write_shards(
                     shard_path = out_dir / f"{prefix}_{shard_idx:04d}.bin"
                     write_shard(shard_path, buf, vocab_size=vocab_size)
                     written.append({"file": shard_path.name, "tokens": int(pos)})
-                    print(f"  wrote {shard_path} ({pos:,} tokens)")
+                    print(
+                        f"  wrote {shard_path} ({pos:,} tokens, {time.perf_counter() - t0:.1f}s)",
+                        flush=True,
+                    )
                     shard_idx += 1
                     pos = 0
 
@@ -76,12 +137,16 @@ def tokenize_and_write_shards(
         shard_path = out_dir / f"{prefix}_{shard_idx:04d}.bin"
         write_shard(shard_path, buf[:pos], vocab_size=vocab_size)
         written.append({"file": shard_path.name, "tokens": int(pos)})
-        print(f"  wrote {shard_path} ({pos:,} tokens)")
+        print(
+            f"  wrote {shard_path} ({pos:,} tokens, {time.perf_counter() - t0:.1f}s)",
+            flush=True,
+        )
 
     return written
 
 
 def main() -> None:
+    default_workers = min(os.cpu_count() or 1, 8)
     parser = argparse.ArgumentParser(description="Build uint16 binary shards from JustLog JSONs")
     parser.add_argument("--raw-dir", type=Path, default=Path("data/raw/twitch"))
     parser.add_argument("--out-dir", type=Path, default=Path("data/shards/twitch"))
@@ -91,6 +156,7 @@ def main() -> None:
     parser.add_argument("--max-train-msgs-per-channel", type=int, default=0)
     parser.add_argument("--shard-tokens", type=int, default=50_000_000)
     parser.add_argument("--min-tail-tokens", type=int, default=65_536)
+    parser.add_argument("--workers", type=int, default=default_workers)
     parser.add_argument("--seed", type=int, default=42)
     args = parser.parse_args()
 
@@ -100,51 +166,72 @@ def main() -> None:
     if eot_id is None:
         raise ValueError("tokenizer missing <|endoftext|> token")
 
+    channel_dirs = [
+        p for p in sorted(args.raw_dir.iterdir()) if p.is_dir() and any(p.glob("*.json"))
+    ]
+    workers = max(1, min(args.workers, len(channel_dirs) or 1))
+    print(
+        f"[Twitch] Parsing {len(channel_dirs)} channels from {args.raw_dir} "
+        f"(workers={workers})...",
+        flush=True,
+    )
+
+    # Schedule largest channels first to avoid tail stragglers; reassemble in sorted name order
+    scheduled = sorted(
+        channel_dirs,
+        key=lambda d: sum(f.stat().st_size for f in d.glob("*.json")),
+        reverse=True,
+    )
+
+    t_parse = time.perf_counter()
+    results: dict[
+        str, tuple[list[tuple[str, str]], list[tuple[str, str]], dict[str, int], dict[str, int]]
+    ] = {}
+    total = len(scheduled)
+
+    def _record(
+        done_idx: int,
+        res: tuple[
+            str, list[tuple[str, str]], list[tuple[str, str]], dict[str, int], dict[str, int], float
+        ],
+    ) -> None:
+        ch, tr_ren, ev_ren, st, info, dt = res
+        results[ch] = (tr_ren, ev_ren, st, info)
+        print(
+            f"  [{done_idx:3d}/{total}] {ch:<20} "
+            f"train_win={info['train_windows']:6,}  eval_win={info['eval_windows']:5,}  "
+            f"({dt:.1f}s)",
+            flush=True,
+        )
+
+    if workers == 1:
+        for idx, ch_dir in enumerate(scheduled, start=1):
+            _record(
+                idx,
+                _process_channel(ch_dir, args.eval_days, args.max_train_msgs_per_channel),
+            )
+    else:
+        ctx = multiprocessing.get_context("spawn")
+        with ProcessPoolExecutor(max_workers=workers, mp_context=ctx) as pool:
+            futures = [
+                pool.submit(
+                    _process_channel, ch_dir, args.eval_days, args.max_train_msgs_per_channel
+                )
+                for ch_dir in scheduled
+            ]
+            for idx, fut in enumerate(as_completed(futures), start=1):
+                _record(idx, fut.result())
+
     total_stats: Counter = Counter()
     train_rendered: list[tuple[str, str]] = []
     eval_rendered: list[tuple[str, str]] = []
     per_channel: dict[str, dict[str, int]] = {}
-
-    for ch_dir in sorted(p for p in args.raw_dir.iterdir() if p.is_dir()):
-        day_files = sorted(ch_dir.glob("*.json"))
-        if not day_files:
-            continue
-
-        if len(day_files) > args.eval_days:
-            train_files = day_files[: -args.eval_days]
-            eval_files = day_files[-args.eval_days :]
-        else:
-            train_files = day_files
-            eval_files = []
-
-        ch = ch_dir.name
-        tr_rows, tr_stats = load_channel_rows(train_files, ch)
-        ev_rows, ev_stats = load_channel_rows(eval_files, ch)
-
-        if args.max_train_msgs_per_channel > 0 and len(tr_rows) > args.max_train_msgs_per_channel:
-            tr_rows = tr_rows[-args.max_train_msgs_per_channel :]
-
-        total_stats.update(tr_stats)
-        total_stats.update(ev_stats)
-
-        tr_windows = split_into_windows(tr_rows)
-        ev_windows = split_into_windows(ev_rows)
-
-        for w in tr_windows:
-            rendered, pace = serialize_window(w)
-            if "<|msg|>" in rendered:
-                train_rendered.append((rendered, pace))
-        for w in ev_windows:
-            rendered, pace = serialize_window(w)
-            if "<|msg|>" in rendered:
-                eval_rendered.append((rendered, pace))
-
-        per_channel[ch] = {
-            "train_days": len(train_files),
-            "eval_days": len(eval_files),
-            "train_windows": len(tr_windows),
-            "eval_windows": len(ev_windows),
-        }
+    for ch in sorted(results):
+        tr_ren, ev_ren, st, info = results[ch]
+        total_stats.update(st)
+        train_rendered.extend(tr_ren)
+        eval_rendered.extend(ev_ren)
+        per_channel[ch] = info
 
     balanced_train = balance_windows(train_rendered, args.max_hype_ratio, seed=args.seed)
     rng = random.Random(args.seed + 1)
@@ -155,9 +242,10 @@ def main() -> None:
     eval_paces = Counter(p for _, p in eval_rendered)
 
     print(
-        f"[Twitch] {len(per_channel)} channels | "
+        f"[Twitch] {len(per_channel)} channels parsed in {time.perf_counter() - t_parse:.1f}s | "
         f"train_windows={len(balanced_train):,} (paces={dict(train_paces)}) | "
-        f"eval_windows={len(eval_rendered):,}"
+        f"eval_windows={len(eval_rendered):,}",
+        flush=True,
     )
 
     val_shards = tokenize_and_write_shards(
