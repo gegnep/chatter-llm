@@ -2,16 +2,16 @@
 
 ## Current Status
 
-- **Active stage:** Stage 2 complete; ready for Stage 3 (Two-Phase Pretraining: Base + Twitch Mid-Training)
+- **Active stage:** Stage 3 in progress (training stack + Stage 3 ETL built and tested `80/80` green; TensorBoard live on `homelab:6006`; sharding running on `homelab`)
 - **Next step:**
-  1. Design and build the Stage 3 streaming shard pipeline: offline tokenization into `np.memmap` (`uint16`) shards for base web/conversational text and chronological Twitch chat windows (`<|meta|>`, `<|chat|>`, `<|msg|>`, `<|pause|>`).
-  2. Build the DDP pretraining loop (`chatter/train/`): `ddp.no_sync()` gradient accumulation, `torch.compile`, decoupled AdamW (`ndim >= 2` decay vs. `< 2` no decay), WSD/cosine LR schedule, gradient clipping, checkpointing/resume, and validation loss logging.
-  3. Run a `1B–2B` token Sanity baseline (`100.7M`, `~2–4 hr` on dual R9700s) before launching the `~9.3B–10B+` Target (`466.7M`) base + mid-training run.
+  1. Verify completed shard manifests (`data/shards/{fineweb_edu,dclm,twitch}/manifest.json`) once `shards-twitch` and `shards-web` tmux sessions finish on `homelab`.
+  2. Run Sanity Phase 1 Base (`100.7M`, `T=1024`, `50/40/10` mix, open-ended WSD plateau, e.g. `6B` tokens overtrain) and verify loss, `grad_norm`, `MFU%`, per-domain val curves, and live samples.
+  3. Branch Sanity Phase 2 Twitch Mid-Training (`28/22/50` mix, `1-sqrt` WSD cooldown) from Phase 1 `final.pt`, inspect web vs. Twitch val trade-off, then scale to Target (`466.7M`, `T=2048`, `~20B+` tokens).
 
 ## Verified Environment Snapshot (`2026-12-21`)
 
 - **Local repo:** `/home/pengeg/dev/chatter-llm` (NixOS workstation, local AMD RX 9070 XT `gfx1201`)
-- **Runtime and sync:** Pure Nix `flake.nix` (`devShells.default` / `.#rocm` using cached `python313Packages.torchWithRocm`, plus `.#cpu` fallback) + `scripts/homelab-run.sh` (`rsync` + SSH into `nix develop path:.#rocm` with `rocm-smi` VRAM check)
+- **Runtime and sync:** Pure Nix `flake.nix` (`devShells.default` / `.#rocm` using cached `python313Packages.torchWithRocm` + `tensorboard`, plus `.#cpu` fallback) + `scripts/homelab-run.sh` (`rsync` + SSH into `nix develop path:.#rocm` with `rocm-smi` check, `--sync-only`, and `--tmux <session>`)
 - **Training host:** `ssh homelab` (NixOS, Linux 7.3.1)
   - **GPUs:** 2x AMD Radeon AI PRO R9700 (`gfx1201`, ~31.86 GiB VRAM each); 1x Intel Arc A310 (non-ROCm)
   - **CPU / RAM:** AMD Ryzen 5 3600 (6C/12T), 62 GiB RAM, 31 GiB swap
@@ -48,3 +48,4 @@
 - **2026-12-21:** Completed Stage 1A: hand-wrote `ByteBPE` (`chatter/tokenizer/bpe.py`) with regex pre-tokenization, atomic special tokens, post-train registration guard, and JSON `save`/`load`; added `tests/test_bpe.py` (5/5 passing) and `pyproject.toml`.
 - **2026-12-22:** Completed Stage 1B: built multi-channel JustLog + FineWeb ETL (`scripts/etl/`), trained `32,768` byte-level BPE tokenizer (`chatter/tokenizer/train_full.py` -> `artifacts/chatter_bpe_32k.json`) with 64 special/reserved slots, and benchmarked held-out compression and emote fertility (`chatter/tokenizer/eval_tokenizer.py`).
 - **2026-12-23 to 2026-12-25:** Completed Stage 2: built and verified `chatter/model/` (`ModelConfig`, `RMSNorm`, `RotaryEmbedding`, `CausalSelfAttention` with QK-Norm and GQA, `SwiGLUMLP`, `TransformerBlock`, `ChatterLM` with weight tying and $1/\sqrt{2L}$ residual init) plus unit/GPU parity tests (`tests/test_config.py`, `test_norm.py`, `test_rope.py`, `test_attention.py`, `test_mlp.py`, `test_model.py`). Benchmarked real Target GQA shapes on `gfx1201` (`FLASH_ATTENTION` + native `enable_gqa=True` at `dh=64` beat `EFFICIENT_ATTENTION` + `repeat_interleave` and `dh=128`, flipping default `sdpa_backend` to `"flash"`). Built `scripts/profile_model.py` and profiled single/dual-GPU `bf16` throughput and VRAM on local RX 9070 XT and `homelab` 2x R9700 (`torch.compile` cut activation VRAM ~33-48% and unlocked Target `B=8` at `32.4k tok/s` / `39.8%` MFU).
+- **2026-12-26 to 2026-12-27:** Built complete Stage 3 training stack (`chatter/train/`: `data.py` `uint16` `np.memmap` shards & resumable `MixedShardLoader`, `optim.py` decoupled `AdamW` + stateless `WSDSchedule`, `checkpoint.py` wrapper-clean atomic save/resume/branch, `sample.py` `generate()`, `trainer.py` `no_sync()` DDP loop + multi-domain eval + JSONL/TensorBoard logger) with `80/80` tests passing. Audited Stage 1B corpus, fixed `U+034F` bypass chars, custom bot templates, dangling `@uN` mentions, and `64%` hype skew (`max_hype_ratio=0.20`), expanded `channels.py` to `100` verified JustLog English channels, added `scripts/etl/shard_twitch.py` and `shard_web.py` (`FineWeb-Edu` + `DCLM`), added `tensorboard` to `flake.nix`, wired `scripts/train.py`, and added `--tmux` / `--sync-only` to `scripts/homelab-run.sh`. Started TensorBoard (`homelab:6006`) and shard download/tokenization on `homelab`.

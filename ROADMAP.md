@@ -77,12 +77,10 @@ Captured from initial design discussion; revisit as real data and evals come in:
 - **Reserved special tokens:** Bake core chat tags (`<|meta|>`, `<|chat|>`, `<|msg|>`, `<|end|>`, `<|pause|>`) plus future experiment tags (`<|think|>`, `</|think|>`, `<|tool_call|>`, `</|tool_call|>`, `<|tool_result|>`, `</|tool_result|>`) and ~32-64 `<|reserved_N|>` slots into the Stage 1 tokenizer so `V` stays a clean multiple of 64/128 (e.g., `32,768`).
 - **Deferred future experiments:** Vision adapter, micro-thought reasoning (`10-20` tokens) / single-tool calling in Stage 4, and looped/recurrent-depth transformers.
 
-## Open Design Decisions
+## Design Decisions (Settled & Open)
 
-Settle these when reaching their respective stages rather than guessing upfront:
-
-- **Homelab runtime and sync:** Starting with pure Nix `flake.nix` (`devShells.default` CPU + `devShells.rocm` with cached `torchWithRocm`) plus `scripts/homelab-run.sh` (`rsync` + SSH into `nix develop path:.#rocm`). Fallback to `uv` + official `rocm7.2` wheels if nixpkgs `torchWithRocm` lacks `gfx1201` kernels.
-- **Vocab size:** Likely 16k-32k rather than 48k at 100M-450M scale (a 48k tied embedding table at `d_model = 1024` costs ~49M params and inflates logits VRAM).
-- **Base pretraining mix and context length:** Ratio of FineWeb-Edu vs. general/conversational web text; pretrain fast at `1024` or `2048`, extend to `4096` in mid-training via RoPE `theta` if needed.
-- **Experiment tracking:** Local JSONL/plots vs. TensorBoard vs. W&B.
-- **Synthetic data and judging helpers:** Option to use local `llama-swap` models on `homelab` or external APIs later for log anonymization, filtering, and preference pair generation.
+- **Homelab runtime and sync (Settled):** Pure Nix `flake.nix` (`devShells.default` / `.#rocm` with cached `torchWithRocm` + `tensorboard`) plus `scripts/homelab-run.sh` (`rsync`, `rocm-smi` check, `--sync-only`, and `--tmux <session>`).
+- **Vocab size (Settled):** `32,768` custom byte-level BPE (`artifacts/chatter_bpe_32k.json`) with 64 core + reserved special tokens, stored as `uint16` shards.
+- **Two-phase pretraining mix, schedule, and context (Settled):** Open-ended **WSD** (`Warmup -> Stable -> Decay`, `1-sqrt` default) to allow flexible overtraining without locking token horizons upfront. Phase 1 Base: `50% FineWeb-Edu / 40% DCLM / 10% Twitch`; Phase 2 Mid-Training cooldown: `28% FineWeb-Edu / 22% DCLM / 50% Twitch` (with `max_hype_ratio=0.20` across 100 verified English channels). Train at `T=1024` (Sanity) and `T=2048` (Target), extensible to `4096` via RoPE `theta`.
+- **Experiment tracking (Settled):** Local `runs/<name>/metrics.jsonl` + `samples.jsonl` as primary logs mirrored to TensorBoard (`http://homelab:6006`).
+- **Synthetic data and judging helpers (Open for Stage 4):** Option to use local `llama-swap` models on `homelab` or external APIs later for log anonymization, filtering, and preference pair generation.
