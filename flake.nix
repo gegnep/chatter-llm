@@ -26,6 +26,7 @@
           tokenizers
           datasets
           huggingface-hub
+          tensorboard
         ]
       );
 
@@ -37,6 +38,7 @@
           tokenizers
           datasets
           huggingface-hub
+          tensorboard
         ]
       );
       rocmShell = pkgs.mkShell {
