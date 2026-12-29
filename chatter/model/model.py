@@ -8,6 +8,7 @@ from chatter.model.config import ModelConfig
 from chatter.model.mlp import SwiGLUMLP
 from chatter.model.norm import RMSNorm
 from chatter.model.rope import RotaryEmbedding
+from chatter.model.cache import KVCache
 
 
 class TransformerBlock(nn.Module):
@@ -18,8 +19,17 @@ class TransformerBlock(nn.Module):
         self.mlp_norm = RMSNorm(cfg.d_model, eps=cfg.norm_eps)
         self.mlp = SwiGLUMLP(cfg)
 
-    def forward(self, x: torch.Tensor, rope: RotaryEmbedding, start_pos: int = 0) -> torch.Tensor:
-        x = x + self.attn(self.attn_norm(x), rope, start_pos=start_pos)
+    def forward(
+        self,
+        x: torch.Tensor,
+        rope: RotaryEmbedding,
+        start_pos: int = 0,
+        kv_cache: KVCache | None = None,
+        layer_idx: int = 0,
+    ) -> torch.Tensor:
+        x = x + self.attn(
+            self.attn_norm(x), rope, start_pos=start_pos, kv_cache=kv_cache, layer_idx=layer_idx
+        )
         x = x + self.mlp(self.mlp_norm(x))
         return x
 
@@ -50,16 +60,28 @@ class ChatterLM(nn.Module):
             nn.init.normal_(block.mlp.w_down.weight, mean=0.0, std=resid_std)
 
     def forward(
-        self, input_ids: torch.Tensor, targets: torch.Tensor | None = None, start_pos: int = 0
+        self,
+        input_ids: torch.Tensor,
+        targets: torch.Tensor | None = None,
+        start_pos: int | None = None,
+        kv_cache: KVCache | None = None,
     ) -> tuple[torch.Tensor, torch.Tensor | None]:
+        if start_pos is None:
+            start_pos = kv_cache.seq_len if kv_cache is not None else 0
+        if kv_cache is not None and start_pos != kv_cache.seq_len:
+            raise ValueError(
+                f"expected start_pos == kv_cache.seq_len, got {start_pos} == {kv_cache.seq_len}"
+            )
         if input_ids.ndim != 2:
             raise ValueError(f"expected [B, T], got {tuple(input_ids.shape)}")
         if targets is not None and targets.shape != input_ids.shape:
             raise ValueError(f"targets shape {tuple(targets.shape)} != {tuple(input_ids.shape)}")
 
         x = self.tok_emb(input_ids)
-        for block in self.layers:
-            x = block(x, self.rope, start_pos=start_pos)
+        for layer_idx, block in enumerate(self.layers):
+            x = block(x, self.rope, start_pos=start_pos, kv_cache=kv_cache, layer_idx=layer_idx)
+        if kv_cache is not None:
+            kv_cache.advance(input_ids.shape[1])
         x = self.final_norm(x)  # [B, T, d_model]
         logits = self.lm_head(x)  # [B, T, vocab_size]
 

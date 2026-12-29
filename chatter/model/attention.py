@@ -8,6 +8,7 @@ from torch.nn.attention import SDPBackend, sdpa_kernel
 from chatter.model.config import ModelConfig
 from chatter.model.norm import RMSNorm
 from chatter.model.rope import RotaryEmbedding
+from chatter.model.cache import KVCache
 
 _SDPA_BACKEND_MAP = {
     "flash": SDPBackend.FLASH_ATTENTION,
@@ -51,7 +52,14 @@ class CausalSelfAttention(nn.Module):
             return contextlib.nullcontext()
         return sdpa_kernel(_SDPA_BACKEND_MAP[self.sdpa_backend])
 
-    def forward(self, x: torch.Tensor, rope: RotaryEmbedding, start_pos: int = 0) -> torch.Tensor:
+    def forward(
+        self,
+        x: torch.Tensor,
+        rope: RotaryEmbedding,
+        start_pos: int = 0,
+        kv_cache: KVCache | None = None,
+        layer_idx: int = 0,
+    ) -> torch.Tensor:
         if x.ndim != 3 or x.shape[-1] != self.d_model:
             raise ValueError(f"expected [B, T, {self.d_model}], got {tuple(x.shape)}")
         bsz, seq_len, _ = x.shape
@@ -66,14 +74,39 @@ class CausalSelfAttention(nn.Module):
 
         q, k = rope(q, k, start_pos=start_pos)
 
-        if self.kv_groups > 1 and not self.use_native_gqa:
+        if kv_cache is not None:
+            k, v = kv_cache.update(layer_idx, k, v, start_pos)
+            k = k.to(q.dtype)
+            v = v.to(q.dtype)
+
+        if kv_cache is None or start_pos == 0:
+            attn_mask = None
+            is_causal = True
+        elif seq_len == 1:
+            attn_mask = None
+            is_causal = False
+        else:
+            is_causal = False
+            total_len = k.shape[2]
+            q_pos = torch.arange(start_pos, total_len, device=q.device)[:, None]  # [T_q, 1]
+            k_pos = torch.arange(total_len, device=q.device)[None, :]  # [1, T_k]
+            attn_mask = k_pos <= q_pos  # [T_q, T_k]
+
+        use_native_gqa = self.use_native_gqa and (attn_mask is None)
+        if self.kv_groups > 1 and not use_native_gqa:
             k = k.repeat_interleave(self.kv_groups, dim=1)
             v = v.repeat_interleave(self.kv_groups, dim=1)
 
-        with self._sdpa_context():
-            y = F.scaled_dot_product_attention(
-                q, k, v, is_causal=True, enable_gqa=self.use_native_gqa
-            )
+        if attn_mask is not None and self.sdpa_backend == "flash":
+            with sdpa_kernel([SDPBackend.EFFICIENT_ATTENTION, SDPBackend.MATH]):
+                y = F.scaled_dot_product_attention(
+                    q, k, v, attn_mask=attn_mask, is_causal=is_causal, enable_gqa=use_native_gqa
+                )
+        else:
+            with self._sdpa_context():
+                y = F.scaled_dot_product_attention(
+                    q, k, v, attn_mask=attn_mask, is_causal=is_causal, enable_gqa=use_native_gqa
+                )
 
         y = y.transpose(1, 2).contiguous().view(bsz, seq_len, self.d_model)
         return self.w_o(y)

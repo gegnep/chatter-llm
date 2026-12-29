@@ -4,6 +4,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 from chatter.train.checkpoint import unwrap_model
+from chatter.model.cache import KVCache
 
 
 def _filter_top_k_top_p(
@@ -35,6 +36,7 @@ def generate(
     top_p: float | None = 0.9,
     stop_token_id: int | None = None,
     generator: torch.Generator | None = None,
+    use_cache: bool = True,
 ) -> torch.Tensor:
     if input_ids.ndim != 2 or input_ids.shape[1] == 0:
         raise ValueError(
@@ -60,13 +62,33 @@ def generate(
 
     try:
         with torch.inference_mode():
-            for _ in range(max_new_tokens):
-                ids_cond = ids[:, -max_seq_len:]
+            if use_cache:
+                cache_dtype = torch.bfloat16 if ids.is_cuda else next(raw.parameters()).dtype
+                cache = KVCache(
+                    cfg=raw.cfg,
+                    batch_size=ids.shape[0],
+                    max_seq_len=max_seq_len,
+                    device=ids.device,
+                    dtype=cache_dtype,
+                )
+            else:
+                cache = None
+            for step in range(max_new_tokens):
+                if cache is None:
+                    step_ids = ids[:, -max_seq_len:]
+                elif step == 0:  # Prefill
+                    step_ids = ids[:, -max_seq_len:]
+                elif cache.seq_len >= max_seq_len:  # Cache Full!
+                    cache.reset()
+                    step_ids = ids[:, -max_seq_len:]
+                else:  # Fast Decode!
+                    step_ids = ids[:, -1:]  # [B, 1] newest token
+
                 if ids.is_cuda:
                     with torch.autocast("cuda", dtype=torch.bfloat16):
-                        logits, _ = raw(ids_cond)
+                        logits, _ = raw(step_ids, kv_cache=cache)
                 else:
-                    logits, _ = raw(ids_cond)
+                    logits, _ = raw(step_ids, kv_cache=cache)
                 next_logits = logits[:, -1, :].float()
 
                 if temperature == 0:
