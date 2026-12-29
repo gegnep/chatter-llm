@@ -18,6 +18,7 @@ Homelab 2x R9700 DDP (Phase 2 Mid-Training — branch cooldown from a Phase 1 ch
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import os
@@ -26,6 +27,7 @@ from collections.abc import Callable
 from dataclasses import asdict, replace
 from pathlib import Path
 
+import numpy as np
 import torch
 import torch.distributed as dist
 from tokenizers import Tokenizer
@@ -38,7 +40,7 @@ if str(REPO_ROOT) not in sys.path:
 
 from chatter.model import ChatterLM, ModelConfig
 from chatter.train.checkpoint import load_checkpoint, save_checkpoint
-from chatter.train.data import MixedShardLoader, ShardStream
+from chatter.train.data import MixedShardLoader, ShardStream, read_shard_header
 from chatter.train.optim import VALID_DECAY_TYPES, WSDSchedule, build_optimizer
 from chatter.train.sample import generate
 from chatter.train.trainer import TrainConfig, run_training
@@ -58,9 +60,17 @@ PRESET_DEFAULTS: dict[str, dict[str, float | int]] = {
     },
 }
 
-PHASE_WEIGHTS: dict[str, dict[str, float]] = {
-    "base": {"fineweb_edu": 0.50, "dclm": 0.40, "twitch": 0.10},
-    "mid": {"fineweb_edu": 0.28, "dclm": 0.22, "twitch": 0.50},
+PHASE_WEIGHTS: dict[str, dict[str, dict[str, float]]] = {
+    "sanity": {
+        "base": {"fineweb_edu": 0.50, "dclm": 0.40, "twitch": 0.10},
+        "mid": {"fineweb_edu": 0.28, "dclm": 0.22, "twitch": 0.50},
+    },
+    # Lower Phase 1 Twitch weight (5%) keeps total Twitch exposure ~4 epochs
+    # across 14B-16B Base + 2B Mid on the 411.5M-token Twitch corpus.
+    "target": {
+        "base": {"fineweb_edu": 0.53, "dclm": 0.42, "twitch": 0.05},
+        "mid": {"fineweb_edu": 0.28, "dclm": 0.22, "twitch": 0.50},
+    },
 }
 
 SAMPLE_PROMPTS: list[tuple[str, str]] = [
@@ -150,6 +160,11 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--backend", choices=("flash", "efficient", "math", "auto"), default=None)
     p.add_argument("--no-compile", action="store_true")
     p.add_argument("--no-amp", action="store_true")
+    p.add_argument(
+        "--no-shuffle-shards",
+        action="store_true",
+        help="Keep lexicographic train_*.bin shard order instead of deterministic shuffling",
+    )
     p.add_argument("--resume", type=Path, default=None, help="Exact resume (weights+opt+loader+rng)")
     p.add_argument(
         "--branch-from",
@@ -167,6 +182,10 @@ def discover_shards(
     vocab_size: int,
     rank: int,
     world_size: int,
+    *,
+    shuffle_shards: bool = True,
+    seed: int = 42,
+    phase: str = "base",
 ) -> tuple[dict[str, ShardStream], dict[str, ShardStream]]:
     train_streams: dict[str, ShardStream] = {}
     val_streams: dict[str, ShardStream] = {}
@@ -176,6 +195,13 @@ def discover_shards(
         train_files = sorted(dom_dir.glob("train_*.bin"))
         if not train_files:
             raise FileNotFoundError(f"no train_*.bin shards found in {dom_dir}")
+        if shuffle_shards and len(train_files) > 1:
+            dom_seed = int.from_bytes(
+                hashlib.sha256(f"{seed}:{phase}:{domain}".encode("utf-8")).digest()[:8],
+                "little",
+            )
+            perm = np.random.default_rng(dom_seed).permutation(len(train_files))
+            train_files = [train_files[int(i)] for i in perm]
         train_streams[domain] = ShardStream(
             train_files,
             seq_len=seq_len,
@@ -261,7 +287,11 @@ def main() -> None:
         warmup_steps = (
             args.warmup_steps if args.warmup_steps is not None else int(defaults["warmup_steps"])
         )
-        weights = parse_weights(args.weights) if args.weights else dict(PHASE_WEIGHTS[args.phase])
+        weights = (
+            parse_weights(args.weights)
+            if args.weights
+            else dict(PHASE_WEIGHTS[args.preset][args.phase])
+        )
 
         model_cfg = ModelConfig.sanity() if args.preset == "sanity" else ModelConfig.target()
         seq_len = args.seq_len if args.seq_len is not None else model_cfg.max_seq_len
@@ -281,6 +311,7 @@ def main() -> None:
             fused=(device.type == "cuda"),
         )
 
+        shuffle_shards = not args.no_shuffle_shards
         train_streams, val_streams = discover_shards(
             args.shards_dir,
             weights,
@@ -288,6 +319,9 @@ def main() -> None:
             vocab_size=model_cfg.vocab_size,
             rank=rank,
             world_size=world_size,
+            shuffle_shards=shuffle_shards,
+            seed=args.seed,
+            phase=args.phase,
         )
         train_loader = MixedShardLoader(
             train_streams, weights, batch_size=batch_size, seed=args.seed
@@ -403,7 +437,11 @@ def main() -> None:
                 "schedule": asdict(schedule),
                 "train_cfg": {**asdict(train_cfg), "out_dir": str(train_cfg.out_dir)},
                 "train_shards": {k: len(s.shard_paths) for k, s in train_streams.items()},
+                "train_shard_preview": {
+                    k: [p.name for p in s.shard_paths[:5]] for k, s in train_streams.items()
+                },
                 "val_shards": {k: len(s.shard_paths) for k, s in val_streams.items()},
+                "shuffle_shards": shuffle_shards,
                 "compile": not args.no_compile and device.type == "cuda",
                 "resume": str(args.resume) if args.resume else None,
                 "branch_from": str(args.branch_from) if args.branch_from else None,
@@ -414,6 +452,15 @@ def main() -> None:
                 f"phase={args.phase} | world={world_size} | GBS={tokens_per_step:,} tok/step | "
                 f"steps={start_step}->{max_steps} | weights={weights}"
             )
+            planned_tokens = max(0, max_steps - start_step) * tokens_per_step
+            total_w = sum(weights.values())
+            epoch_parts: list[str] = []
+            for domain, stream in train_streams.items():
+                unique_tok = sum(read_shard_header(p).num_tokens for p in stream.shard_paths)
+                dom_tok = planned_tokens * (weights[domain] / total_w)
+                epochs = dom_tok / unique_tok if unique_tok > 0 else 0.0
+                epoch_parts.append(f"{domain}: {unique_tok / 1e9:.2f}B ({epochs:.2f} ep)")
+            print(f"[Data] shuffle_shards={shuffle_shards} | " + " | ".join(epoch_parts))
 
         sample_fn = build_sample_fn(args.tokenizer, device, args.sample_tokens) if rank == 0 else None
 
