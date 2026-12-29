@@ -87,4 +87,12 @@ class ModelConfig:
     @classmethod
     def target(cls) -> "ModelConfig":
         # 466,682,112 params, 53.5 aspect ratio
-        return cls(d_model=1280, n_layers=24, n_heads=20, n_kv_heads=4, d_ff=3584, max_seq_len=2048)
+        return cls(
+            d_model=1280,
+            n_layers=24,
+            n_heads=20,
+            n_kv_heads=4,
+            d_ff=3584,
+            max_seq_len=2048,
+            rope_theta=100_000.0,
+        )

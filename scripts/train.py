@@ -51,12 +51,16 @@ PRESET_DEFAULTS: dict[str, dict[str, float | int]] = {
         "grad_accum": 8,
         "peak_lr": 6e-4,
         "warmup_steps": 200,
+        "eval_every": 200,
+        "ckpt_every": 500,
     },
     "target": {
         "batch_size": 8,
         "grad_accum": 8,
         "peak_lr": 3e-4,
         "warmup_steps": 500,
+        "eval_every": 500,
+        "ckpt_every": 2500,
     },
 }
 
@@ -88,6 +92,27 @@ SAMPLE_PROMPTS: list[tuple[str, str]] = [
             "<|meta|> pace: conversational <|chat|>\n"
             "<|msg|> u1: chat what should I eat for dinner tonight <|end|>\n"
             "<|msg|> u2:"
+        ),
+        "<|end|>",
+    ),
+    (
+        (
+            "<|meta|> pace: conversational <|chat|>\n"
+            "<|msg|> broadcaster: alright chat one more boss attempt then I'm calling it <|end|>\n"
+            "<|msg|> u1: you literally said that 45 minutes ago <|end|>\n"
+            "<|msg|> u2: @u1 shh let him cook he actually got to phase 2 last try <|end|>\n"
+            "<|msg|> u3:"
+        ),
+        "<|end|>",
+    ),
+    (
+        (
+            "<|meta|> pace: slow <|chat|>\n"
+            "<|msg|> u1: anyone here ever built a custom keyboard? trying to pick switches <|end|>\n"
+            "<|msg|> u2: @u1 yeah depends if you want linear or tactile, tactile feels way nicer for typing <|end|>\n"
+            "<|pause|>\n"
+            "<|msg|> u1: @u2 probably tactile then, mostly coding and gaming <|end|>\n"
+            "<|msg|> u3:"
         ),
         "<|end|>",
     ),
@@ -148,9 +173,9 @@ def parse_args() -> argparse.Namespace:
 
     # Eval, logging, checkpointing
     p.add_argument("--log-every", type=int, default=10)
-    p.add_argument("--eval-every", type=int, default=200)
+    p.add_argument("--eval-every", type=int, default=None)
     p.add_argument("--eval-batches", type=int, default=20)
-    p.add_argument("--ckpt-every", type=int, default=500)
+    p.add_argument("--ckpt-every", type=int, default=None)
     p.add_argument("--keep-last", type=int, default=3)
     p.add_argument("--sample-tokens", type=int, default=48)
     p.add_argument("--seed", type=int, default=42)
@@ -197,7 +222,7 @@ def discover_shards(
             raise FileNotFoundError(f"no train_*.bin shards found in {dom_dir}")
         if shuffle_shards and len(train_files) > 1:
             dom_seed = int.from_bytes(
-                hashlib.sha256(f"{seed}:{phase}:{domain}".encode("utf-8")).digest()[:8],
+                hashlib.sha256(f"{seed}:{phase}:{domain}".encode()).digest()[:8],
                 "little",
             )
             perm = np.random.default_rng(dom_seed).permutation(len(train_files))
@@ -286,6 +311,12 @@ def main() -> None:
         peak_lr = args.peak_lr if args.peak_lr is not None else float(defaults["peak_lr"])
         warmup_steps = (
             args.warmup_steps if args.warmup_steps is not None else int(defaults["warmup_steps"])
+        )
+        eval_every = (
+            args.eval_every if args.eval_every is not None else int(defaults["eval_every"])
+        )
+        ckpt_every = (
+            args.ckpt_every if args.ckpt_every is not None else int(defaults["ckpt_every"])
         )
         weights = (
             parse_weights(args.weights)
@@ -409,9 +440,9 @@ def main() -> None:
             max_steps=max_steps,
             max_grad_norm=args.max_grad_norm,
             log_every=args.log_every,
-            eval_every=args.eval_every,
+            eval_every=eval_every,
             eval_batches=args.eval_batches,
-            ckpt_every=args.ckpt_every,
+            ckpt_every=ckpt_every,
             keep_last=args.keep_last,
             out_dir=out_dir,
             peak_tflops=args.peak_tflops,
