@@ -1,0 +1,2163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ChatterLM Lens — Interpretability &amp; Inference Lab</title>
+  <style>
+    /* Catppuccin Mocha × Neuron Lens "Ledger" Editorial System */
+    :root {
+      --crust: #11111b;
+      --mantle: #181825;
+      --base: #1e1e2e;
+      --surface0: #313244;
+      --surface1: #45475a;
+      --surface2: #585b70;
+      --overlay0: #6c7086;
+      --overlay1: #7f849c;
+      --subtext0: #a6adc8;
+      --subtext1: #bac2de;
+      --text: #cdd6f4;
+      --lavender: #b4befe;
+      --blue: #89b4fa;
+      --sapphire: #74c7ec;
+      --sky: #89dceb;
+      --teal: #94e2d5;
+      --green: #a6e3a1;
+      --yellow: #f9e2af;
+      --peach: #fab387;
+      --maroon: #eba0ac;
+      --red: #f38ba8;
+      --mauve: #cba6f7;
+      --pink: #f5c2e7;
+      --mono: ui-monospace, "JetBrains Mono", "Fira Code", SFMono-Regular, Menlo, monospace;
+      --sans: system-ui, -apple-system, "Inter", "Segoe UI", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0;
+      background: var(--base);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 13.5px;
+      line-height: 1.48;
+      min-height: 100vh;
+      font-variant-numeric: tabular-nums;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body.hide-guides .micro-guide { display: none !important; }
+
+    /* Open Editorial Container */
+    .shell {
+      max-width: 1480px;
+      margin: 0 auto;
+      padding: 0 24px 40px;
+    }
+    @media (max-width: 720px) { .shell { padding: 0 12px 32px; } }
+
+    /* Minimal Top Nav (Neuron Lens style) */
+    nav.topbar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 16px 0 12px;
+      border-bottom: 1px solid var(--surface0);
+    }
+    .nav-brand {
+      display: flex; align-items: center; gap: 10px;
+      font-size: 15px; font-weight: 700; letter-spacing: -0.015em; color: var(--text);
+    }
+    .nav-brand .dot {
+      width: 9px; height: 9px; border-radius: 50%;
+      background: var(--mauve); box-shadow: 0 0 10px rgba(203,166,247,0.75);
+    }
+    .nav-links {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 14px;
+      font-size: 12.5px; color: var(--subtext0);
+    }
+    .nav-link-btn {
+      background: transparent; border: none; color: var(--subtext0);
+      font-size: 12.5px; font-weight: 500; padding: 3px 6px; border-radius: 6px;
+      cursor: pointer; transition: color 0.12s, background 0.12s;
+    }
+    .nav-link-btn:hover { color: var(--text); background: var(--surface0); }
+    .nav-link-btn.active { color: var(--green); }
+
+    /* Hero Explorer Header + Model Pills + Search (Neuron Lens signature) */
+    .hero {
+      padding: 12px 0 8px;
+    }
+    .hero-top {
+      display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 12px;
+      margin-bottom: 8px;
+    }
+    .hero-title {
+      font-size: 24px; font-weight: 750; letter-spacing: -0.03em; margin: 0; color: var(--text);
+    }
+    .hero-meta {
+      font-family: var(--mono); font-size: 11.5px; color: var(--subtext0);
+    }
+
+    /* Pill Selector Groups */
+    .pill-row {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+      margin-bottom: 8px;
+    }
+    .pill-group {
+      display: inline-flex; flex-wrap: wrap; align-items: center; gap: 3px;
+      padding: 3px; border-radius: 999px;
+      background: var(--mantle); border: 1px solid var(--surface0);
+    }
+    .seg-pill {
+      background: transparent; border: none; border-radius: 999px;
+      padding: 4px 12px; font-size: 12px; font-weight: 600;
+      color: var(--subtext0); cursor: pointer; transition: all 0.12s;
+    }
+    .seg-pill:hover { color: var(--text); }
+    .seg-pill.active {
+      background: var(--text); color: var(--crust);
+    }
+    .seg-pill.active-mauve {
+      background: var(--mauve); color: var(--crust);
+    }
+
+    /* Giant Clean Search Bar */
+    .search-wrap {
+      display: flex; align-items: center; gap: 8px;
+      background: var(--mantle);
+      border: 1px solid var(--surface0);
+      border-radius: 10px;
+      padding: 6px 10px 6px 14px;
+      transition: border-color 0.15s;
+    }
+    .search-wrap:focus-within { border-color: var(--mauve); }
+    .search-wrap input {
+      flex: 1; background: transparent; border: none; outline: none;
+      color: var(--text); font-size: 13.5px; font-family: var(--sans); padding: 4px 0;
+    }
+    .search-wrap input::placeholder { color: var(--overlay0); }
+
+    .try-row {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+      margin-top: 7px; font-size: 12px; color: var(--overlay1);
+    }
+    .try-links { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .try-chip {
+      background: transparent; border: none; color: var(--subtext1);
+      font-family: var(--mono); font-size: 11.5px; padding: 1px 4px;
+      border-radius: 4px; cursor: pointer;
+    }
+    .try-chip:hover { color: var(--mauve); background: var(--surface0); }
+
+    /* Iconic Stippled Vertical Layer Atlas Canvas */
+    .atlas-section {
+      padding: 10px 0 10px;
+      border-bottom: 1px solid var(--surface0);
+      margin-bottom: 14px;
+    }
+    .atlas-toolbar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      margin-bottom: 7px;
+    }
+    .atlas-canvas-wrap {
+      position: relative;
+      width: 100%;
+    }
+    #atlasCanvas {
+      width: 100%;
+      height: 112px;
+      display: block;
+      cursor: pointer;
+      border-radius: 6px;
+    }
+    .atlas-labels {
+      display: grid;
+      grid-template-columns: repeat(12, 1fr);
+      gap: 6px;
+      margin-top: 4px;
+      font-family: var(--mono); font-size: 11px; color: var(--subtext0);
+      text-align: center;
+    }
+    .atlas-labels .lbl-active { color: var(--text); font-weight: 700; }
+    .atlas-bands {
+      display: grid; grid-template-columns: 1fr 1fr 1fr;
+      margin-top: 4px; font-size: 11px; text-align: center;
+    }
+    .band-sensory { color: var(--mauve); }
+    .band-association { color: var(--blue); }
+    .band-motor { color: var(--teal); }
+    .atlas-hover {
+      font-family: var(--mono); font-size: 11.5px; color: var(--subtext1);
+    }
+
+    /* Clean Micro-Guides (1-line scannable annotations) */
+    .micro-guide {
+      font-size: 12px; color: var(--subtext0);
+      padding: 6px 10px; margin-bottom: 10px;
+      border-left: 2px solid var(--surface2);
+      background: rgba(24, 24, 37, 0.55);
+      border-radius: 0 5px 5px 0;
+    }
+    .micro-guide strong { color: var(--text); font-weight: 600; }
+    .micro-guide code { font-family: var(--mono); font-size: 11px; color: var(--lavender); }
+
+    /* Two-Column Main Ledger Workbench */
+    .workbench {
+      display: grid;
+      grid-template-columns: minmax(380px, 43%) minmax(480px, 57%);
+      gap: 24px;
+      align-items: start;
+    }
+    @media (max-width: 1080px) {
+      .workbench { grid-template-columns: 1fr; gap: 20px; }
+    }
+    .col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+
+    /* Hairline Section Blocks (Open Ledger style, not heavy boxes) */
+    .section {
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--surface0);
+      min-width: 0;
+    }
+    .section:last-child { border-bottom: none; padding-bottom: 0; }
+    .sec-head {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+      margin-bottom: 10px;
+    }
+    .sec-title {
+      font-size: 11.5px; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.08em; color: var(--overlay1); font-family: var(--mono);
+    }
+
+    /* Buttons & Inputs */
+    select, input[type="text"], textarea {
+      background: var(--mantle); color: var(--text);
+      border: 1px solid var(--surface1); border-radius: 6px;
+      padding: 5px 9px; font-family: var(--mono); font-size: 12px; outline: none;
+    }
+    select:focus, input[type="text"]:focus, textarea:focus { border-color: var(--mauve); }
+    textarea { width: 100%; resize: vertical; min-height: 82px; line-height: 1.48; }
+
+    .btn {
+      background: var(--mantle); color: var(--text);
+      border: 1px solid var(--surface1); border-radius: 999px;
+      padding: 5px 12px; font-size: 12px; font-weight: 600;
+      cursor: pointer; transition: all 0.12s;
+    }
+    .btn:hover:not(:disabled) { background: var(--surface0); border-color: var(--overlay0); }
+    .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .btn.primary { background: var(--mauve); color: var(--crust); border-color: var(--mauve); }
+    .btn.primary:hover:not(:disabled) { background: var(--lavender); border-color: var(--lavender); }
+    .btn.accent { background: rgba(137, 180, 250, 0.14); color: var(--blue); border-color: rgba(137, 180, 250, 0.4); }
+    .btn.accent:hover:not(:disabled) { background: rgba(137, 180, 250, 0.25); }
+    .btn.good { background: rgba(166, 227, 161, 0.13); color: var(--green); border-color: rgba(166, 227, 161, 0.4); }
+    .btn.good:hover:not(:disabled) { background: rgba(166, 227, 161, 0.24); }
+    .btn.danger { background: rgba(243, 139, 168, 0.12); color: var(--red); border-color: rgba(243, 139, 168, 0.4); }
+    .btn.danger:hover:not(:disabled) { background: rgba(243, 139, 168, 0.22); }
+    .btn.sm { padding: 2px 9px; font-size: 11px; }
+    .btn.icon { width: 26px; height: 26px; padding: 0; display: inline-grid; place-items: center; }
+
+    /* KV Cache Compact Bar */
+    .kv-strip {
+      background: var(--mantle); border: 1px solid var(--surface0);
+      border-radius: 8px; padding: 8px 12px;
+      display: flex; flex-direction: column; gap: 6px;
+      font-family: var(--mono); font-size: 11px; color: var(--subtext0);
+    }
+    .kv-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+    .kv-track {
+      flex: 1; min-width: 110px; height: 6px; border-radius: 99px;
+      background: var(--crust); overflow: hidden;
+    }
+    .kv-fill {
+      height: 100%; width: 0%;
+      background: linear-gradient(90deg, var(--teal), var(--blue), var(--mauve));
+      transition: width 0.2s ease;
+    }
+
+    /* Sliders */
+    .sliders-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; margin-top: 10px;
+    }
+    .slider-item { display: flex; flex-direction: column; gap: 2px; }
+    .slider-head { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 11px; color: var(--subtext0); }
+    .slider-head strong { color: var(--text); }
+    input[type="range"] { width: 100%; accent-color: var(--mauve); cursor: pointer; margin: 0; }
+
+    .turn-row { display: grid; grid-template-columns: 116px 1fr; gap: 6px; margin-bottom: 7px; }
+    .check-lbl { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--subtext1); cursor: pointer; user-select: none; }
+    .check-lbl input { accent-color: var(--mauve); }
+
+    /* Active Interventions Banner */
+    .int-banner {
+      display: none; flex-wrap: wrap; align-items: center; gap: 6px;
+      padding: 8px 11px; border-radius: 8px;
+      background: rgba(243, 139, 168, 0.08); border: 1px solid rgba(243, 139, 168, 0.35);
+      font-family: var(--mono); font-size: 11px;
+    }
+    .int-banner.visible { display: flex; }
+    .int-tag {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 2px 8px; border-radius: 99px;
+      background: var(--mantle); border: 1px solid var(--red); color: var(--text);
+    }
+    .int-tag.steer { border-color: var(--peach); }
+    .int-tag button { border: none; background: transparent; color: var(--subtext0); cursor: pointer; padding: 0; font-size: 13px; }
+    .int-tag button:hover { color: var(--red); }
+
+    /* Turn-Highlighted Conversation Stream */
+    .stream-legend {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+      margin-bottom: 8px; font-family: var(--mono); font-size: 11px; color: var(--subtext0);
+    }
+    .grad-bar {
+      display: inline-block; width: 78px; height: 6px; border-radius: 99px; vertical-align: middle; margin: 0 5px;
+      background: linear-gradient(90deg, var(--green), var(--yellow), var(--peach), var(--red));
+    }
+
+    .seg-list { display: flex; flex-direction: column; gap: 9px; max-height: 510px; overflow-y: auto; padding-right: 2px; }
+    .seg-card {
+      border-radius: 8px;
+      border: 1px solid var(--surface0);
+      border-left: 3.5px solid var(--overlay0);
+      background: var(--mantle);
+      overflow: hidden;
+    }
+    .seg-card.kind-seed {
+      border-left-color: var(--lavender);
+      background: #171724;
+    }
+    .seg-card.kind-user_turn {
+      border-left-color: var(--sapphire);
+      background: rgba(116, 199, 236, 0.055);
+    }
+    .seg-card.kind-model_turn {
+      border-left-color: var(--mauve);
+      background: rgba(203, 166, 247, 0.065);
+    }
+    .seg-card.kind-branch {
+      border-left-color: var(--peach);
+      background: rgba(250, 179, 135, 0.075);
+    }
+    .seg-card-head {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px;
+      padding: 5px 10px;
+      border-bottom: 1px solid rgba(49, 50, 68, 0.65);
+      background: rgba(17, 17, 27, 0.45);
+      font-family: var(--mono); font-size: 10.5px;
+    }
+    .seg-pill-tag {
+      font-weight: 700; font-size: 10px; letter-spacing: 0.04em; text-transform: uppercase;
+      padding: 2px 7px; border-radius: 99px;
+    }
+    .kind-seed .seg-pill-tag { background: rgba(180, 190, 254, 0.16); color: var(--lavender); }
+    .kind-user_turn .seg-pill-tag { background: rgba(116, 199, 236, 0.18); color: var(--sapphire); }
+    .kind-model_turn .seg-pill-tag { background: rgba(203, 166, 247, 0.20); color: var(--mauve); }
+    .kind-branch .seg-pill-tag { background: rgba(250, 179, 135, 0.22); color: var(--peach); }
+
+    .seg-body {
+      display: flex; flex-wrap: wrap; gap: 4px 3px;
+      padding: 9px 10px;
+      align-content: flex-start;
+    }
+    .flat-body {
+      display: flex; flex-wrap: wrap; gap: 4px 3px;
+      padding: 10px; border-radius: 8px;
+      background: var(--mantle); border: 1px solid var(--surface0);
+      max-height: 500px; overflow-y: auto; align-content: flex-start;
+    }
+    .flat-sep {
+      font-family: var(--mono); font-size: 9.5px; font-weight: 700;
+      padding: 2px 6px; border-radius: 99px; align-self: center;
+      background: var(--surface0); color: var(--subtext1); margin: 0 3px;
+    }
+
+    .tok {
+      display: inline-flex; align-items: baseline; gap: 4px;
+      padding: 2px 6px; border-radius: 5px;
+      border: 1px solid transparent;
+      font-family: var(--mono); font-size: 12px;
+      white-space: pre; cursor: pointer;
+      transition: transform 0.06s, box-shadow 0.08s;
+    }
+    .tok:hover { transform: translateY(-1px); filter: brightness(1.12); }
+    .tok.selected { box-shadow: 0 0 0 2px var(--text); z-index: 2; }
+    .tok.special { opacity: 0.72; font-size: 11px; }
+    .tok.forced { box-shadow: inset 0 -2px 0 var(--peach); }
+    .tok .t-num { font-size: 9.5px; opacity: 0.72; }
+    .tok .sp-dot { opacity: 0.35; }
+    .tok-br { flex-basis: 100%; height: 2px; }
+
+    /* ---- RIGHT COLUMN: NEURON-LENS LEDGER INSPECTOR ---- */
+    .inspector-pane { display: none; }
+    .inspector-pane.active { display: block; }
+
+    /* Component Energy Share Bar (Neuron Lens left rail signature!) */
+    .share-wrap {
+      margin-bottom: 14px;
+    }
+    .share-bar {
+      display: flex; height: 5px; border-radius: 99px; overflow: hidden;
+      background: var(--mantle); gap: 2px; margin-bottom: 4px;
+    }
+    .share-meta {
+      display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px;
+      font-family: var(--mono); font-size: 11px; color: var(--subtext0);
+    }
+
+    /* Featured Neuron Detail (exact Neuron Lens L8n344 typographic hierarchy!) */
+    .unit-hero {
+      padding: 14px 16px;
+      background: var(--mantle);
+      border: 1px solid var(--surface0);
+      border-radius: 10px;
+      margin-bottom: 14px;
+    }
+    .unit-hero.steered { border-color: var(--peach); }
+    .unit-hero-top {
+      display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px;
+      padding-bottom: 12px; margin-bottom: 12px;
+      border-bottom: 1px solid var(--surface0);
+    }
+    .unit-big-id {
+      font-size: 24px; font-weight: 750; letter-spacing: -0.025em; line-height: 1.1;
+      color: var(--text); font-family: var(--sans);
+    }
+    .unit-sub {
+      margin-top: 3px; font-size: 12px; color: var(--subtext0);
+      display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+    }
+
+    /* Open 2-column Fires on | Writes layout (Neuron Lens core pattern) */
+    .nl-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 18px;
+    }
+    @media (max-width: 720px) { .nl-grid { grid-template-columns: 1fr; } }
+    .nl-col-head {
+      font-size: 11px; font-weight: 600; color: var(--overlay1);
+      margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.06em; font-family: var(--mono);
+    }
+    .nl-row {
+      display: grid; grid-template-columns: 18px 1fr; gap: 8px;
+      padding: 8px 0;
+      border-top: 1px solid rgba(49, 50, 68, 0.7);
+    }
+    .nl-row:first-of-type { border-top: none; padding-top: 0; }
+    .nl-sign { font-family: var(--mono); font-size: 15px; font-weight: 800; line-height: 1.2; }
+    .nl-sign.pos { color: var(--green); }
+    .nl-sign.neg { color: var(--red); }
+
+    .fires-strip {
+      display: flex; flex-wrap: wrap; gap: 2px;
+      padding: 6px 7px; border-radius: 6px;
+      background: var(--crust); border: 1px solid var(--surface0);
+      max-height: 82px; overflow-y: auto; margin-bottom: 8px;
+    }
+    .fire-tok {
+      font-family: var(--mono); font-size: 11px;
+      padding: 1px 4px; border-radius: 3px; white-space: pre; cursor: pointer;
+    }
+    .fire-tok.cur { outline: 1px solid var(--text); }
+
+    .bar-list-row {
+      display: grid; grid-template-columns: 82px 1fr 48px;
+      align-items: center; gap: 6px;
+      font-family: var(--mono); font-size: 11.5px; margin-bottom: 4px;
+    }
+    .mini-track { height: 7px; border-radius: 99px; background: var(--crust); overflow: hidden; }
+    .mini-fill-pos { height: 100%; background: var(--green); border-radius: 99px; }
+    .mini-fill-neg { height: 100%; background: var(--red); border-radius: 99px; }
+
+    /* Compact Ranked Ledger Table below featured unit */
+    .unit-table {
+      width: 100%; border-collapse: collapse;
+      font-family: var(--mono); font-size: 11.5px;
+    }
+    .unit-table th {
+      text-align: left; font-weight: 600; color: var(--overlay1); font-size: 10.5px;
+      text-transform: uppercase; letter-spacing: 0.05em;
+      padding: 5px 8px; border-bottom: 1px solid var(--surface0);
+    }
+    .unit-table td {
+      padding: 6px 8px; border-bottom: 1px solid rgba(49, 50, 68, 0.55);
+      vertical-align: middle;
+    }
+    .unit-table tr.u-row { cursor: pointer; transition: background 0.08s; }
+    .unit-table tr.u-row:hover { background: var(--mantle); }
+    .unit-table tr.u-row.selected { background: rgba(203, 166, 247, 0.12); }
+
+    .band-dot {
+      display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 5px;
+    }
+
+    /* Sampling Microscope Table */
+    .smp-row {
+      display: grid; grid-template-columns: 108px 1fr 56px 56px 52px 62px;
+      align-items: center; gap: 7px;
+      padding: 4px 6px; border-radius: 5px;
+      font-family: var(--mono); font-size: 11.5px;
+    }
+    .smp-row:hover { background: var(--mantle); }
+    .smp-row.cut { opacity: 0.4; }
+    .smp-row.actual { background: rgba(166, 227, 161, 0.09); border-left: 2px solid var(--green); }
+    .dual-bar {
+      position: relative; height: 12px; border-radius: 4px;
+      background: var(--mantle); border: 1px solid var(--surface0); overflow: hidden;
+    }
+    .dual-bar .bar-filt { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; transition: width 0.12s; }
+    .dual-bar .bar-raw { position: absolute; left: 0; top: 0; bottom: 0; border-right: 2px solid var(--teal); background: rgba(148, 226, 213, 0.18); pointer-events: none; }
+    .cut-line {
+      display: flex; align-items: center; gap: 8px;
+      margin: 6px 0; font-family: var(--mono); font-size: 10.5px; color: var(--peach);
+    }
+    .cut-line::before, .cut-line::after { content: ""; flex: 1; height: 1px; background: rgba(250, 179, 135, 0.35); }
+
+    .diff-box {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 12px;
+      margin-top: 12px; padding: 10px 12px; border-radius: 8px;
+      background: var(--mantle); border: 1px solid rgba(243, 139, 168, 0.35);
+    }
+    .diff-row { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 11.5px; padding: 2px 0; }
+
+    /* Logit Lens Ledger */
+    .lens-row {
+      display: grid; grid-template-columns: 44px 86px 56px 1fr;
+      align-items: center; gap: 8px;
+      padding: 5px 6px; border-bottom: 1px solid rgba(49, 50, 68, 0.55);
+      cursor: pointer; font-family: var(--mono); font-size: 11.5px;
+    }
+    .lens-row:hover { background: var(--mantle); }
+    .lens-row.active { background: rgba(203, 166, 247, 0.12); border-radius: 5px; }
+    .lens-chip {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 1px 6px; border-radius: 4px;
+      background: var(--mantle); border: 1px solid var(--surface0);
+    }
+
+    /* Attention Heatmap & GQA Groups */
+    .hm-box {
+      overflow-x: auto; padding: 8px; border-radius: 8px;
+      background: var(--mantle); border: 1px solid var(--surface0); margin-bottom: 12px;
+    }
+    .hm-tbl { border-collapse: collapse; font-family: var(--mono); font-size: 10px; }
+    .hm-tbl th { padding: 2px 2px 4px; text-align: center; font-weight: 500; color: var(--subtext0); max-width: 28px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .hm-tbl td { padding: 1.5px 2px; text-align: center; }
+    .hm-cell { width: 24px; height: 18px; border-radius: 3px; display: inline-flex; align-items: center; justify-content: center; font-size: 9px; }
+    .kv-grp {
+      border: 1px solid var(--surface0); border-radius: 8px;
+      padding: 9px 11px; margin-bottom: 9px; background: var(--mantle);
+    }
+    .kv-grp-head {
+      font-family: var(--mono); font-size: 11px; font-weight: 700; color: var(--sapphire);
+      display: flex; justify-content: space-between; margin-bottom: 6px;
+    }
+    .h-item { border-top: 1px solid var(--surface0); padding: 7px 0; }
+    .h-item:first-of-type { border-top: none; padding-top: 0; }
+    .h-item.spot { background: rgba(116, 199, 236, 0.08); border-radius: 6px; padding: 7px; }
+    .h-item.abl { background: rgba(243, 139, 168, 0.08); border-radius: 6px; padding: 7px; }
+
+    /* Guide Modal (Neuron Lens /guide style) */
+    .modal-backdrop {
+      display: none; position: fixed; inset: 0; z-index: 60;
+      background: rgba(17, 17, 27, 0.78); backdrop-filter: blur(4px);
+      align-items: center; justify-content: center; padding: 20px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-card {
+      background: var(--base); border: 1px solid var(--surface1); border-radius: 12px;
+      max-width: 780px; width: 100%; max-height: 85vh; overflow-y: auto;
+      padding: 20px 24px;
+    }
+    .guide-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 12px; }
+    @media (max-width: 680px) { .guide-grid { grid-template-columns: 1fr; } }
+    .guide-item {
+      background: var(--mantle); border: 1px solid var(--surface0);
+      border-radius: 8px; padding: 11px 13px; font-size: 12.5px; color: var(--subtext1);
+    }
+    .guide-item h4 { margin: 0 0 5px; font-size: 13px; color: var(--text); }
+    .guide-item code { font-family: var(--mono); font-size: 11px; color: var(--mauve); }
+
+    .mono { font-family: var(--mono); }
+    .muted { color: var(--subtext0); }
+    .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #statusLine { font-family: var(--mono); font-size: 11px; color: var(--subtext0); }
+    #statusLine.error { color: var(--red); }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <!-- TOP NAV -->
+    <nav class="topbar">
+      <div class="nav-brand">
+        <span class="dot"></span>
+        <span>ChatterLM Lens</span>
+        <span id="statusLine" style="margin-left:8px;">ready</span>
+      </div>
+      <div class="nav-links">
+        <span id="deviceBadge" class="mono muted" style="font-size:11.5px;">-</span>
+        <button id="guideToggleBtn" class="nav-link-btn active">Guides: ON</button>
+        <button id="openGuideModalBtn" class="nav-link-btn">Guide</button>
+      </div>
+    </nav>
+
+    <!-- HERO EXPLORER + MODEL PILLS + UNIFIED SEARCH -->
+    <section class="hero">
+      <div class="hero-top">
+        <h1 class="hero-title">Explorer</h1>
+        <div id="modelSubtitle" class="hero-meta">loading checkpoint...</div>
+      </div>
+
+      <div class="pill-row">
+        <div id="ckptPills" class="pill-group" role="group" aria-label="Model checkpoint"></div>
+        <div id="archMeta" class="mono muted" style="font-size:11.5px;"></div>
+      </div>
+
+      <div class="search-wrap">
+        <span class="muted" style="font-size:14px;">⌕</span>
+        <input id="globalSearchInput" type="text" placeholder="Search a word or emote (LULW, @u1, pizza), a unit ID (L9n1383), or a layer (L8)..." />
+        <div class="pill-group" style="padding:2px;">
+          <button class="seg-pill active" data-smode="says" style="padding:3px 9px; font-size:11px;">Writes</button>
+          <button class="seg-pill" data-smode="fires" style="padding:3px 9px; font-size:11px;">Fires on</button>
+        </div>
+        <button id="globalSearchBtn" class="btn primary sm">Search</button>
+      </div>
+
+      <div class="try-row">
+        <div class="try-links">
+          <span>Try</span>
+          <button class="try-chip" data-qq="LULW">LULW</button>·
+          <button class="try-chip" data-qq="KEKW">KEKW</button>·
+          <button class="try-chip" data-qq="@u1">@u1</button>·
+          <button class="try-chip" data-qq="pizza">pizza</button>·
+          <button class="try-chip" data-qq="<|end|>">&lt;|end|&gt;</button>·
+          <button class="try-chip" data-qq="L9n1383">L9n1383</button>
+        </div>
+        <button id="randomUnitBtn" class="btn sm">Random Unit</button>
+      </div>
+    </section>
+
+    <!-- ICONIC LIVE LAYER ATLAS CANVAS (Neuron Lens signature in Catppuccin Mocha) -->
+    <section class="atlas-section">
+      <div class="atlas-toolbar">
+        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+          <div class="pill-group">
+            <button class="seg-pill active" data-xtab="neurons">MLP Units</button>
+            <button class="seg-pill" data-xtab="sampling">Sampling</button>
+            <button class="seg-pill" data-xtab="attention">Attention</button>
+            <button class="seg-pill" data-xtab="lens">Logit Lens</button>
+          </div>
+          <button id="allLayersBtn" class="btn sm accent" title="Show top firing neurons across ALL layers">All 24,576</button>
+        </div>
+        <div id="atlasHoverReadout" class="atlas-hover">Click any layer column to inspect its units &amp; heads</div>
+      </div>
+
+      <div class="micro-guide" style="margin-bottom:8px;">
+        <strong>Live Layer Atlas:</strong> Each vertical bar renders all <strong>2,048 SwiGLU neurons</strong> in that layer for the selected token (brighter dots = stronger firing; glowing pin = currently inspected unit). Hue shifts from <strong>Sensory</strong> (early syntax) → <strong>Association</strong> (context &amp; speaker routing) → <strong>Motor</strong> (word &amp; emote output).
+      </div>
+
+      <div class="atlas-canvas-wrap">
+        <canvas id="atlasCanvas"></canvas>
+        <div id="atlasLabels" class="atlas-labels"></div>
+        <div class="atlas-bands">
+          <span class="band-sensory">Sensory</span>
+          <span class="band-association">Association</span>
+          <span class="band-motor">Motor</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- MAIN TWO-COLUMN WORKBENCH -->
+    <div class="workbench">
+      <!-- LEFT COLUMN: KV STRIP + TURN-HIGHLIGHTED STREAM (TOP!) + COMPOSER -->
+      <div class="col">
+        <!-- KV Cache & Speed Strip -->
+        <div class="kv-strip">
+          <div class="kv-row">
+            <span><strong style="color:var(--text);">KV Cache</strong> <span id="kvSeqText" style="color:var(--lavender);">0 / 1024</span></span>
+            <div class="kv-track"><div id="kvFillBar" class="kv-fill"></div></div>
+            <span id="kvMemText" class="muted">0.0 / 12.0 MiB (3x GQA)</span>
+          </div>
+          <div class="kv-row">
+            <span title="Parallel pass over new prompt tokens (compute-bound)">Prefill: <strong id="prefillStat" style="color:var(--blue);">-</strong></span>
+            <span title="1-token-at-a-time decode (VRAM-bandwidth-bound)">Decode: <strong id="decodeStat" style="color:var(--teal);">-</strong></span>
+            <span title="Cached prompt tokens skipped on Reroll or Turn 2+">Reused: <strong id="reuseStat" style="color:var(--green);">-</strong></span>
+          </div>
+        </div>
+
+        <!-- Active Causal Interventions -->
+        <div id="interventionsBar" class="int-banner">
+          <span style="color:var(--red); font-weight:700;">INTERVENTIONS</span>
+          <div id="interventionChips" style="display:flex; flex-wrap:wrap; gap:5px; flex:1;"></div>
+          <span id="klBadge" class="mono" style="color:var(--red); font-weight:700; display:none;"></span>
+          <button id="clearIntBtn" class="btn danger sm">Clear</button>
+        </div>
+
+        <!-- Turn-Highlighted Token Stream (Primary Navigation!) -->
+        <div class="section">
+          <div class="sec-head">
+            <span class="sec-title">Conversation &amp; Tokens <span id="tokCountBadge" class="muted" style="font-weight:400;"></span></span>
+            <div style="display:flex; gap:6px; align-items:center;">
+              <select id="viewModeSelect" style="font-size:11px; padding:2px 7px;">
+                <option value="grouped">Grouped by Turn</option>
+                <option value="flat">Flat Stream</option>
+              </select>
+              <select id="colorModeSelect" style="font-size:11px; padding:2px 7px;">
+                <option value="gradient">Surprisal / Entropy</option>
+                <option value="spotlight">Attn Spotlight</option>
+                <option value="plain">Plain</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="micro-guide">
+            Rails separate <strong>OG Prompt</strong> (lavender), <strong>Your Turns</strong> (blue), <strong>Model Replies</strong> (mauve), and <strong>Forced Branches</strong> (peach). Numbers are in <strong>bits</strong>: input = <strong>Surprisal</strong>, replies = <strong>Entropy</strong>. Dim <code>·</code> marks a leading space.
+          </div>
+
+          <div class="stream-legend">
+            <span><span style="color:var(--green);">0b</span><span class="grad-bar"></span><span style="color:var(--red);">5.5b+</span></span>
+            <span id="selectedTokInfo">click any token to X-ray</span>
+          </div>
+
+          <div id="tokenStreamRoot"></div>
+        </div>
+
+        <!-- Prompt, Turn Builder & Sampling Controls -->
+        <div class="section">
+          <div class="sec-head">
+            <div class="pill-group" style="padding:2px;">
+              <button class="seg-pill active" data-pmode="chat" style="padding:3px 10px; font-size:11.5px;">Turn-by-Turn</button>
+              <button class="seg-pill" data-pmode="raw" style="padding:3px 10px; font-size:11.5px;">Raw Prompt</button>
+            </div>
+            <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+              <select id="presetSelect" style="max-width:190px;"></select>
+              <button id="valSeedBtn" class="btn sm accent" title="Sample a real held-out Twitch window from val_0000.bin">Val Seed</button>
+            </div>
+          </div>
+
+          <div id="chatBuilder">
+            <div class="turn-row">
+              <select id="speakerSelect">
+                <option value="u1">u1</option>
+                <option value="u2">u2</option>
+                <option value="u3">u3</option>
+                <option value="broadcaster">broadcaster</option>
+                <option value="mod1">mod1</option>
+              </select>
+              <input id="turnMsgInput" type="text" placeholder="Type a chat turn and press Enter..." />
+            </div>
+            <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px;">
+              <div style="display:flex; flex-wrap:wrap; align-items:center; gap:7px;">
+                <span class="mono muted" style="font-size:11px;">Reply as</span>
+                <select id="nextSpeakerSelect" style="min-width:92px;">
+                  <option value="u2">u2</option>
+                  <option value="u3">u3</option>
+                  <option value="u1">u1</option>
+                  <option value="mod1">mod1</option>
+                  <option value="broadcaster">broadcaster</option>
+                  <option value="">(none)</option>
+                </select>
+                <span class="mono muted" style="font-size:11px;">Pace</span>
+                <select id="paceSelect" style="min-width:142px;">
+                  <option value="conversational">conversational</option>
+                  <option value="slow">slow</option>
+                  <option value="fast">fast</option>
+                  <option value="hype">hype</option>
+                </select>
+                <label class="check-lbl"><input id="pauseCheck" type="checkbox" /> &lt;|pause|&gt;</label>
+              </div>
+              <button id="appendTurnBtn" class="btn sm accent">Append Turn</button>
+            </div>
+          </div>
+
+          <div id="rawBuilder" style="display:none;">
+            <textarea id="rawPromptInput" spellcheck="false"></textarea>
+            <div style="display:flex; justify-content:flex-end; margin-top:6px;">
+              <button id="applyRawBtn" class="btn sm accent">Apply as OG Prompt</button>
+            </div>
+          </div>
+
+          <div style="display:flex; flex-wrap:wrap; align-items:center; gap:7px; margin-top:10px;">
+            <button id="genBtn" class="btn primary">Generate</button>
+            <button id="rerollBtn" class="btn accent" disabled title="Rewind KVCache and sample again with zero prompt re-prefill">Reroll</button>
+            <button id="resetBtn" class="btn danger sm">Reset</button>
+            <label class="check-lbl"><input id="useCacheCheck" type="checkbox" checked /> KV Cache</label>
+            <label class="check-lbl"><input id="stopEndCheck" type="checkbox" checked /> Stop &lt;|end|&gt;</label>
+            <input id="seedInput" type="text" placeholder="seed" style="width:64px; padding:3px 7px;" />
+          </div>
+
+          <div class="sliders-grid">
+            <div class="slider-item">
+              <div class="slider-head"><span>Temperature</span><strong id="tempVal">0.80</strong></div>
+              <input id="tempSlider" type="range" min="0" max="2" step="0.05" value="0.8" />
+            </div>
+            <div class="slider-item">
+              <div class="slider-head"><span>Top-K (0=off)</span><strong id="topkVal">50</strong></div>
+              <input id="topkSlider" type="range" min="0" max="150" step="1" value="50" />
+            </div>
+            <div class="slider-item">
+              <div class="slider-head"><span>Top-P</span><strong id="toppVal">0.90</strong></div>
+              <input id="toppSlider" type="range" min="0.05" max="1" step="0.01" value="0.9" />
+            </div>
+            <div class="slider-item">
+              <div class="slider-head"><span>Max New Tokens</span><strong id="maxTokVal">40</strong></div>
+              <input id="maxTokSlider" type="range" min="1" max="160" step="1" value="40" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- RIGHT COLUMN: NEURON-LENS LEDGER INSPECTOR -->
+      <div class="col">
+        <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px;">
+          <div id="xrayTargetLabel" class="mono" style="font-size:12px; color:var(--lavender);"></div>
+          <div id="searchBanner" class="mono" style="font-size:11.5px; color:var(--yellow); display:none;"></div>
+        </div>
+
+        <!-- Component Energy Share Bar (Neuron Lens style) -->
+        <div class="share-wrap">
+          <div class="share-bar">
+            <div id="shareMlp" style="background:var(--mauve); width:60%;"></div>
+            <div id="shareAttn" style="background:var(--blue); width:35%;"></div>
+            <div id="shareEmb" style="background:var(--teal); width:5%;"></div>
+          </div>
+          <div class="share-meta">
+            <span id="shareText">MLP -% · Attention -% · Embedding -%</span>
+            <span class="muted">residual L2 energy share at selected token</span>
+          </div>
+        </div>
+
+        <!-- PANE 1: MLP UNITS (Featured Neuron-Lens Detail + Ranked Ledger) -->
+        <div id="pane-neurons" class="inspector-pane active">
+          <div class="micro-guide">
+            <strong>Fires on</strong> shows which prompt tokens and dictionary words activate this SwiGLU neuron (<code>w_gate · w_up</code>). <strong>Writes</strong> shows its exact logit push (<code>w_down → lm_head</code>): green <strong>+</strong> words it boosts, red <strong>−</strong> words it suppresses. Click <strong>Zero</strong> or <strong>+8</strong> to causally clamp it!
+          </div>
+          <div id="featuredUnitBox"></div>
+          <div class="sec-head" style="margin-bottom:6px;">
+            <span id="unitTableTitle" class="sec-title">Top Active Units</span>
+            <button id="clearSearchBtn" class="btn sm" style="display:none;">Back to Active Units</button>
+          </div>
+          <div style="max-height:330px; overflow-y:auto;">
+            <table class="unit-table">
+              <thead>
+                <tr>
+                  <th>Unit</th>
+                  <th>Depth</th>
+                  <th style="text-align:right;">Act</th>
+                  <th>Writes (+)</th>
+                  <th>Fires on</th>
+                </tr>
+              </thead>
+              <tbody id="unitTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- PANE 2: SAMPLING MICROSCOPE -->
+        <div id="pane-sampling" class="inspector-pane">
+          <div class="micro-guide">
+            <strong>Raw %</strong> is exact softmax probability over all <strong>32,768</strong> vocab tokens (teal tick). <strong>Filtered %</strong> (purple bar) is the probability <em>after</em> applying Temperature, Top-K, and Top-P. Click <strong>Branch</strong> on any runner-up to force it and generate from there.
+          </div>
+
+          <div style="background:var(--mantle); border:1px solid var(--surface0); border-radius:8px; padding:10px 12px; margin-bottom:10px;">
+            <div style="display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px; font-family:var(--mono); font-size:11px; margin-bottom:6px;">
+              <span style="color:var(--subtext1);">Live "What-If" Filter Preview</span>
+              <span id="whatifStats" style="color:var(--teal);"></span>
+            </div>
+            <div class="sliders-grid" style="grid-template-columns: repeat(3, 1fr); margin-top:2px;">
+              <div class="slider-item">
+                <div class="slider-head"><span>Temp</span><strong id="wiTempVal">0.80</strong></div>
+                <input id="wiTemp" type="range" min="0" max="2" step="0.05" value="0.8" />
+              </div>
+              <div class="slider-item">
+                <div class="slider-head"><span>Top-K</span><strong id="wiTopkVal">48</strong></div>
+                <input id="wiTopk" type="range" min="0" max="48" step="1" value="48" />
+              </div>
+              <div class="slider-item">
+                <div class="slider-head"><span>Top-P</span><strong id="wiToppVal">0.90</strong></div>
+                <input id="wiTopp" type="range" min="0.05" max="1" step="0.01" value="0.9" />
+              </div>
+            </div>
+          </div>
+
+          <div class="smp-row" style="color:var(--overlay1); font-size:10.5px; text-transform:uppercase; padding-bottom:5px; border-bottom:1px solid var(--surface0);">
+            <span>Token</span><span>Filtered (bar) · Raw (tick)</span><span style="text-align:right;">Filt%</span><span style="text-align:right;">Raw%</span><span style="text-align:right;">Logit</span><span style="text-align:right;">Force</span>
+          </div>
+          <div id="probBars"></div>
+          <div id="causalDiffBox"></div>
+        </div>
+
+        <!-- PANE 3: GQA ATTENTION -->
+        <div id="pane-attention" class="inspector-pane">
+          <div class="micro-guide">
+            Each row is one Query head's spotlight over past tokens (% weight). Heads inside a <strong>KV Group</strong> share one K/V cache slot (3x–5x VRAM savings) while specializing via distinct Queries. Click <strong>Spotlight</strong> to paint weights on the left stream, or <strong>Ablate</strong> to zero that head before <code>w_o</code>.
+          </div>
+          <div class="sec-head" style="margin-bottom:6px;">
+            <span id="attnLayerTitle" class="sec-title">Layer Attention</span>
+            <button id="clearSpotBtn" class="btn sm" style="display:none;">Clear Spotlight</button>
+          </div>
+          <div id="attnHeatmap" class="hm-box"></div>
+          <div id="gqaGroupsList" style="max-height:420px; overflow-y:auto;"></div>
+        </div>
+
+        <!-- PANE 4: LOGIT LENS & SUBLAYER NORMS -->
+        <div id="pane-lens" class="inspector-pane">
+          <div class="micro-guide">
+            Every layer adds <strong>||attn||</strong> (blue: context moved from earlier tokens) and <strong>||mlp||</strong> (peach: recalled concepts/vocab) onto <strong>||residual||</strong> (lavender line). Below, <strong>Logit Lens</strong> decodes the residual stream at every depth to watch the answer sharpen layer by layer.
+          </div>
+          <div id="normsChartBox" style="background:var(--mantle); border:1px solid var(--surface0); border-radius:8px; padding:10px 12px; margin-bottom:12px;"></div>
+          <div id="logitLensList"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- GUIDE MODAL (Neuron Lens /guide reference sheet) -->
+  <div id="guideModal" class="modal-backdrop">
+    <div class="modal-card">
+      <div style="display:flex; justify-content:space-between; align-items:center; padding-bottom:10px; border-bottom:1px solid var(--surface0);">
+        <div>
+          <h2 style="margin:0; font-size:18px;">How to Read ChatterLM Lens</h2>
+          <div class="muted" style="font-size:12px;">Plain-English reference for every metric, graph, and causal button</div>
+        </div>
+        <button id="closeGuideModalBtn" class="btn sm">Close</button>
+      </div>
+      <div class="guide-grid">
+        <div class="guide-item">
+          <h4>Surprisal vs. Entropy (bits)</h4>
+          <strong>Surprisal</strong> (<code>-log₂ P(x)</code>) on prompt tokens measures how unexpected each input word was (0b = 100% expected, 4b = 1-in-16). <strong>Entropy</strong> (<code>H</code>) on generated tokens measures indecision before picking (<code>2^H</code> = effective number of competing words).
+        </div>
+        <div class="guide-item">
+          <h4>Raw % vs. Filtered %</h4>
+          <strong>Raw %</strong> is exact softmax over all <code>32,768</code> tokens. Because chat openings have hundreds of plausible words, Raw % can look small (e.g. 18%) while Temperature + Top-K/Top-P trim the long tail and raise <strong>Filtered %</strong> (e.g. 71%).
+        </div>
+        <div class="guide-item">
+          <h4>Live Layer Atlas (Sensory → Motor)</h4>
+          Each vertical column maps all <code>2,048</code> SwiGLU neurons in that layer at the clicked token. Early <strong>Sensory</strong> layers track token syntax, middle <strong>Association</strong> layers route speakers and topic, and late <strong>Motor</strong> layers pick concrete words and emotes.
+        </div>
+        <div class="guide-item">
+          <h4>SwiGLU Fires On &amp; Writes</h4>
+          <strong>Fires on</strong> shows tokens activating <code>SiLU(w_gate·x) ⊙ (w_up·x)</code>. <strong>Writes</strong> projects <code>w_down[:, j]</code> through <code>final_norm → lm_head</code> to give exact additive logit shifts (+ boosts, − suppresses). Negative firing flips the sign!
+        </div>
+        <div class="guide-item">
+          <h4>Ablation, Steering &amp; KL Divergence</h4>
+          Seeing a head stare at <code>u1:</code> is correlation. <strong>Ablate</strong> (zeros head before <code>w_o</code>) and <strong>Steer</strong> (clamps neuron before <code>w_down</code>) prove <em>cause</em>. <strong>KL</strong> measures output shift: <code>0.00</code> = redundant, <code>0.1+</code> = real shift, <code>1.0+</code> = rewrite.
+        </div>
+        <div class="guide-item">
+          <h4>KV Cache &amp; GQA Telemetry</h4>
+          <strong>Reused</strong> tokens were already in VRAM and skipped (instant on Reroll and Turn 2+). <strong>Prefill</strong> runs new tokens in parallel; <strong>Decode</strong> runs 1 token/step. Sharing 4 KV heads across 12 Q heads cuts KV VRAM 3x (5x on Target).
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ---- Catppuccin Mocha Color Gradient (Green -> Yellow -> Peach -> Red) ----
+    const STOPS = [
+      [0.0, [166, 227, 161]], // Green  #a6e3a1
+      [1.4, [249, 226, 175]], // Yellow #f9e2af
+      [3.2, [250, 179, 135]], // Peach  #fab387
+      [5.5, [243, 139, 168]], // Red    #f38ba8
+    ];
+
+    // Layer Atlas Mocha Ramp: Mauve -> Lavender -> Blue -> Sapphire -> Teal
+    const ATLAS_RAMP = [
+      [203, 166, 247], // Mauve
+      [180, 190, 254], // Lavender
+      [137, 180, 250], // Blue
+      [116, 199, 236], // Sapphire
+      [148, 226, 213], // Teal
+    ];
+
+    function interpRamp(ramp, t) {
+      const x = Math.max(0, Math.min(1, t)) * (ramp.length - 1);
+      const i = Math.min(ramp.length - 2, Math.floor(x));
+      const f = x - i;
+      return [
+        Math.round(ramp[i][0] + (ramp[i + 1][0] - ramp[i][0]) * f),
+        Math.round(ramp[i][1] + (ramp[i + 1][1] - ramp[i][1]) * f),
+        Math.round(ramp[i][2] + (ramp[i + 1][2] - ramp[i][2]) * f),
+      ];
+    }
+
+    function mochaGradientRgb(bits) {
+      if (bits === null || bits === undefined || Number.isNaN(bits)) return [108, 112, 134];
+      const clamped = Math.max(0, Math.min(STOPS[STOPS.length - 1][0], bits));
+      for (let i = 0; i < STOPS.length - 1; i++) {
+        const [x0, c0] = STOPS[i];
+        const [x1, c1] = STOPS[i + 1];
+        if (clamped <= x1) {
+          const t = (clamped - x0) / Math.max(x1 - x0, 1e-6);
+          return [
+            Math.round(c0[0] + (c1[0] - c0[0]) * t),
+            Math.round(c0[1] + (c1[1] - c0[1]) * t),
+            Math.round(c0[2] + (c1[2] - c0[2]) * t),
+          ];
+        }
+      }
+      return STOPS[STOPS.length - 1][1];
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    function visTokenText(s) {
+      return s.replace(/\n/g, "↵").replace(/\t/g, "⇥");
+    }
+
+    function visTokenHtml(s) {
+      const clean = visTokenText(s);
+      if (clean === " ") return `<span class="sp-dot">␣</span>`;
+      if (clean.startsWith(" ")) return `<span class="sp-dot">·</span>${escapeHtml(clean.slice(1))}`;
+      return escapeHtml(clean);
+    }
+
+    function isSpecialTag(s) { return s.startsWith("<|") && s.endsWith("|>"); }
+
+    function bandColor(band) {
+      if (band === "sensory") return "var(--mauve)";
+      if (band === "association") return "var(--blue)";
+      if (band === "motor") return "var(--teal)";
+      return "var(--subtext0)";
+    }
+
+    // ---- App State ----
+    const state = {
+      server: null,
+      inspect: null,
+      searchRes: null,
+      searchMode: "says",
+      selectedPos: 0,
+      selectedLayer: -1, // -1 = all layers
+      selectedUnitIdx: 0,
+      activeXTab: "neurons",
+      promptMode: "chat",
+      viewMode: "grouped",
+      colorMode: "gradient",
+      guidesOn: true,
+      spotlightHead: null,
+      ablateHeads: [],
+      steerNeurons: {},
+      busy: false,
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    function setStatus(msg, isErr = false) {
+      const el = $("statusLine");
+      el.textContent = msg;
+      el.className = isErr ? "error" : "";
+    }
+
+    async function api(url, body = null) {
+      const opts = body === null
+        ? { method: "GET" }
+        : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+      const res = await fetch(url, opts);
+      const data = await res.json();
+      if (!res.ok || data.error) throw new Error(data.error || `HTTP ${res.status}`);
+      return data;
+    }
+
+    function interventionPayload() {
+      return { ablate_heads: state.ablateHeads, steer_neurons: state.steerNeurons };
+    }
+
+    function samplingParams() {
+      return {
+        temperature: parseFloat($("tempSlider").value),
+        top_k: parseInt($("topkSlider").value, 10),
+        top_p: parseFloat($("toppSlider").value),
+        max_new_tokens: parseInt($("maxTokSlider").value, 10),
+        use_cache: $("useCacheCheck").checked,
+        stop_on_end: $("stopEndCheck").checked,
+        seed: $("seedInput").value.trim(),
+        ...interventionPayload(),
+      };
+    }
+
+    function shortCkptName(path) {
+      const parts = path.split("/");
+      if (parts.length >= 2) return parts[parts.length - 2];
+      return path;
+    }
+
+    // ---- Render Top Chrome, Model Pills & Telemetry ----
+    function renderGlobal() {
+      const s = state.server;
+      if (!s) return;
+      const m = s.model;
+      const cfg = m.cfg;
+      $("deviceBadge").textContent = `${m.device_name} · ${(m.n_params / 1e6).toFixed(1)}M`;
+      $("modelSubtitle").textContent =
+        `${m.path} · step ${m.step.toLocaleString()} · ${(m.tokens_seen / 1e9).toFixed(2)}B tokens`;
+      $("archMeta").textContent =
+        `${cfg.n_layers}L · ${cfg.n_heads}Q:${cfg.n_kv_heads}KV · d=${cfg.d_model} · d_ff=${cfg.d_ff} · θ=${(cfg.rope_theta/1000).toFixed(0)}k`;
+      $("allLayersBtn").textContent = `All ${(cfg.n_layers * cfg.d_ff).toLocaleString()}`;
+      $("allLayersBtn").classList.toggle("primary", state.selectedLayer === -1 && !state.searchRes);
+
+      // Clickable model checkpoint pills (Neuron Lens style)
+      $("ckptPills").innerHTML = s.checkpoints.map((p) => {
+        const active = p === m.path;
+        return `<button class="seg-pill ${active ? "active" : ""}" data-ckpt="${escapeHtml(p)}" title="${escapeHtml(p)}">${escapeHtml(shortCkptName(p))}</button>`;
+      }).join("");
+      $("ckptPills").querySelectorAll("[data-ckpt]").forEach((b) => {
+        b.addEventListener("click", () => switchCheckpoint(b.dataset.ckpt));
+      });
+
+      const psel = $("presetSelect");
+      if (psel.options.length === 0) {
+        psel.innerHTML = `<option value="">Presets...</option>` + s.presets.map((p) =>
+          `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`
+        ).join("");
+      }
+
+      const kv = s.kv_cache;
+      $("kvFillBar").style.width = `${kv.fill_pct}%`;
+      $("kvSeqText").textContent = `${kv.seq_len} / ${kv.max_seq_len}`;
+      $("kvMemText").textContent =
+        `${kv.active_mib.toFixed(2)} / ${kv.allocated_mib.toFixed(1)} MiB ${kv.dtype} (${kv.gqa_ratio}x GQA vs ${kv.mha_equivalent_mib.toFixed(0)} MiB MHA)`;
+
+      const pf = s.perf || {};
+      if (pf.prefill_tokens !== undefined) {
+        $("prefillStat").textContent = `${pf.prefill_tokens}t · ${pf.prefill_ms}ms (${pf.prefill_tok_s} t/s)`;
+        $("decodeStat").textContent = pf.decode_tokens > 0
+          ? `${pf.decode_tokens}t · ${pf.decode_ms_per_tok}ms/t (${pf.decode_tok_s} t/s)`
+          : "0t";
+        $("reuseStat").textContent = pf.use_cache ? `${pf.reused_tokens} tok` : "OFF";
+      } else {
+        $("prefillStat").textContent = "-";
+        $("decodeStat").textContent = "-";
+        $("reuseStat").textContent = "-";
+      }
+
+      $("rerollBtn").disabled = !s.can_reroll || state.busy;
+      $("rawPromptInput").value = s.text;
+      $("tokCountBadge").textContent = `(${s.tokens.length} / ${cfg.max_seq_len})`;
+
+      renderInterventionsBar();
+      renderTokenStream();
+    }
+
+    function renderInterventionsBar() {
+      const bar = $("interventionsBar");
+      const chips = $("interventionChips");
+      const steerEntries = Object.entries(state.steerNeurons);
+      const total = state.ablateHeads.length + steerEntries.length;
+      bar.classList.toggle("visible", total > 0);
+      if (total === 0) { $("klBadge").style.display = "none"; return; }
+
+      let html = "";
+      state.ablateHeads.forEach(([l, h]) => {
+        html += `<span class="int-tag">✕ L${l}Q${h}<button data-rm-head="${l}:${h}">×</button></span>`;
+      });
+      steerEntries.forEach(([k, val]) => {
+        const [l, n] = k.split(":");
+        html += `<span class="int-tag steer">⚡ L${l}n${n}=${val}<button data-rm-neuron="${k}">×</button></span>`;
+      });
+      chips.innerHTML = html;
+      chips.querySelectorAll("[data-rm-head]").forEach((b) => {
+        b.addEventListener("click", () => {
+          const [l, h] = b.dataset.rmHead.split(":").map(Number);
+          toggleHeadAblate(l, h);
+        });
+      });
+      chips.querySelectorAll("[data-rm-neuron]").forEach((b) => {
+        b.addEventListener("click", () => {
+          delete state.steerNeurons[b.dataset.rmNeuron];
+          refreshAfterIntervention();
+        });
+      });
+    }
+
+    // ---- Iconic Neuron-Lens Stippled Layer Atlas Canvas ----
+    function drawAtlasCanvas() {
+      const ins = state.inspect;
+      if (!ins || !ins.atlas_layers) return;
+      const canvas = $("atlasCanvas");
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      const W = Math.max(320, Math.round(rect.width));
+      const H = Math.round(rect.height || 152);
+      canvas.width = W * dpr;
+      canvas.height = H * dpr;
+      const ctx = canvas.getContext("2d");
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, W, H);
+
+      const layers = ins.atlas_layers;
+      const nL = layers.length;
+      const gap = 8;
+      const colW = (W - gap * (nL - 1)) / nL;
+      const activeUnit = currentUnitList()[state.selectedUnitIdx] || null;
+      const dFF = state.server.model.cfg.d_ff;
+
+      const intLayers = new Set();
+      state.ablateHeads.forEach(([l]) => intLayers.add(l));
+      Object.keys(state.steerNeurons).forEach((k) => intLayers.add(Number(k.split(":")[0])));
+
+      layers.forEach((layer, lIdx) => {
+        const x0 = lIdx * (colW + gap);
+        const [r, g, b] = interpRamp(ATLAS_RAMP, nL > 1 ? lIdx / (nL - 1) : 0);
+        const isSel = state.selectedLayer === lIdx || (activeUnit && activeUnit.layer === lIdx);
+
+        // Subtle column backdrop
+        ctx.fillStyle = isSel ? `rgba(${r},${g},${b},0.16)` : `rgba(${r},${g},${b},0.07)`;
+        ctx.fillRect(x0, 2, colW, H - 4);
+
+        // Organic 2D stippled neuron point-cloud: every cell maps to its own distinct neuron bucket!
+        const bins = layer.bins;
+        const nRows = 28;
+        const nCols = Math.max(9, Math.floor((colW - 4) / 4.2));
+        const cellW = (colW - 4) / nCols;
+        const cellH = (H - 8) / nRows;
+
+        for (let row = 0; row < nRows; row++) {
+          for (let col = 0; col < nCols; col++) {
+            const binIdx = (row * nCols + col) % bins.length;
+            const intensity = Math.pow(bins[binIdx] / 100, 0.72);
+            const hash = Math.sin((lIdx * 97 + row * 31 + col * 17) * 12.9898) * 43758.5453;
+            const rand = hash - Math.floor(hash);
+            if (intensity < 0.08 && rand < 0.25) continue;
+            const alpha = Math.min(0.96, 0.20 + intensity * 0.76 * (0.65 + 0.35 * rand));
+            ctx.fillStyle = `rgba(${r},${g},${b},${alpha.toFixed(2)})`;
+            const px = x0 + 2 + col * cellW;
+            const py = 4 + row * cellH;
+            ctx.fillRect(px, py, Math.max(1.6, cellW - 1.2), Math.max(1.6, cellH - 1.2));
+          }
+        }
+
+        // Selected layer outline
+        if (state.selectedLayer === lIdx) {
+          ctx.strokeStyle = `rgba(${r},${g},${b},0.92)`;
+          ctx.lineWidth = 1.6;
+          ctx.strokeRect(x0 + 0.8, 2.8, colW - 1.6, H - 5.6);
+        }
+
+        // Red intervention indicator bar at bottom of intervened layers
+        if (intLayers.has(lIdx)) {
+          ctx.fillStyle = "#f38ba8";
+          ctx.fillRect(x0, H - 4, colW, 3);
+        }
+
+        // Glowing Neuron-Lens pin dot for the currently featured unit!
+        if (activeUnit && activeUnit.layer === lIdx) {
+          const fracY = activeUnit.neuron / Math.max(dFF, 1);
+          const py = 10 + fracY * (H - 20);
+          const px = x0 + colW * 0.5;
+          ctx.beginPath();
+          ctx.arc(px, py, 5.5, 0, Math.PI * 2);
+          ctx.fillStyle = "#11111b";
+          ctx.fill();
+          ctx.lineWidth = 2.2;
+          ctx.strokeStyle = "#cdd6f4";
+          ctx.stroke();
+        }
+      });
+
+      // Layer number labels underneath
+      $("atlasLabels").style.gridTemplateColumns = `repeat(${nL}, 1fr)`;
+      $("atlasLabels").innerHTML = layers.map((l) => {
+        const active = state.selectedLayer === l.layer || (activeUnit && activeUnit.layer === l.layer);
+        return `<span class="${active ? "lbl-active" : ""}">${l.layer}</span>`;
+      }).join("");
+    }
+
+    // ---- Turn-Highlighted Token Stream ----
+    function tokenChipHtml(t) {
+      const mode = state.colorMode;
+      const spot = state.spotlightHead;
+      const metricVal = (t.origin === "prompt" || t.origin === "user") ? t.surprisal : t.gen_entropy;
+
+      let bg = "var(--surface0)";
+      let border = "rgba(69, 71, 90, 0.7)";
+      let badge = "";
+
+      if (mode === "gradient") {
+        const [r, g, b] = mochaGradientRgb(metricVal);
+        bg = metricVal === null ? "var(--surface0)" : `rgba(${r},${g},${b},0.18)`;
+        border = metricVal === null ? "var(--surface1)" : `rgba(${r},${g},${b},0.48)`;
+        if (metricVal !== null) badge = `<span class="t-num">${metricVal.toFixed(1)}</span>`;
+      } else if (mode === "spotlight" && spot && t.pos < spot.weights.length) {
+        const w = spot.weights[t.pos];
+        const alpha = Math.min(0.88, Math.max(0.06, Math.pow(w, 0.55) * 0.9));
+        bg = `rgba(116, 199, 236, ${alpha.toFixed(2)})`;
+        border = w > 0.12 ? "var(--sapphire)" : "var(--surface0)";
+        if (w >= 0.02) badge = `<span class="t-num">${Math.round(w * 100)}%</span>`;
+      }
+
+      const cls = ["tok"];
+      if (t.pos === state.selectedPos) cls.push("selected");
+      if (isSpecialTag(t.text)) cls.push("special");
+      if (t.origin === "forced") cls.push("forced");
+
+      const title = [
+        `pos ${t.pos} · id ${t.token_id} (${t.origin})`,
+        t.surprisal !== null ? `surprisal ${t.surprisal.toFixed(2)}b (raw p=${(t.prob * 100).toFixed(1)}%)` : "start token",
+        `next entropy ${t.next_entropy.toFixed(2)}b (${(2 ** Math.min(t.next_entropy, 20)).toFixed(1)} choices)`,
+      ].join(" | ");
+
+      let out = `<span class="${cls.join(" ")}" data-pos="${t.pos}" style="background:${bg};border-color:${border};" title="${escapeHtml(title)}">${visTokenHtml(t.text)}${badge}</span>`;
+      if (t.text.includes("\n")) out += `<span class="tok-br"></span>`;
+      return out;
+    }
+
+    function renderTokenStream() {
+      const s = state.server;
+      const toks = s.tokens;
+      const segs = s.segments || [];
+      const root = $("tokenStreamRoot");
+
+      if (state.viewMode === "grouped" && segs.length > 0) {
+        let html = `<div class="seg-list">`;
+        segs.forEach((seg) => {
+          const slice = toks.slice(seg.start, seg.end);
+          if (!slice.length) return;
+          const stats = [`#${seg.start}–${seg.end - 1}`];
+          if ((seg.kind === "seed" || seg.kind === "user_turn") && seg.avg_surprisal !== null) {
+            stats.push(`avg surprisal ${seg.avg_surprisal.toFixed(2)}b`);
+          } else if (seg.avg_entropy !== null) {
+            stats.push(`avg H ${seg.avg_entropy.toFixed(2)}b`);
+          }
+          html += `
+            <div class="seg-card kind-${seg.kind}">
+              <div class="seg-card-head">
+                <div style="display:flex; align-items:center; gap:7px;">
+                  <span class="seg-pill-tag">${escapeHtml(seg.label)}</span>
+                  <span class="muted">${escapeHtml(seg.meta || "")}</span>
+                </div>
+                <span class="muted">${stats.join(" · ")}</span>
+              </div>
+              <div class="seg-body">${slice.map(tokenChipHtml).join("")}</div>
+            </div>
+          `;
+        });
+        html += `</div>`;
+        root.innerHTML = html;
+      } else {
+        const starts = new Map(segs.map((seg) => [seg.start, seg.label]));
+        let html = `<div class="flat-body">`;
+        toks.forEach((t) => {
+          if (starts.has(t.pos)) html += `<span class="flat-sep">${escapeHtml(starts.get(t.pos))}</span>`;
+          html += tokenChipHtml(t);
+        });
+        html += `</div>`;
+        root.innerHTML = html;
+      }
+
+      root.querySelectorAll(".tok").forEach((el) => {
+        el.addEventListener("click", () => selectTokenPos(Number(el.dataset.pos)));
+      });
+
+      const sel = toks[state.selectedPos];
+      if (sel) {
+        const sStr = sel.surprisal !== null ? `surprisal ${sel.surprisal.toFixed(2)}b` : "start";
+        $("selectedTokInfo").textContent = `pos ${sel.pos} · ${sStr} · next H=${sel.next_entropy.toFixed(2)}b`;
+      }
+    }
+
+    function selectTokenPos(pos) {
+      state.selectedPos = Math.max(0, Math.min(pos, state.server.tokens.length - 1));
+      if (state.colorMode === "spotlight") state.spotlightHead = null;
+      renderTokenStream();
+      runInspect();
+    }
+
+    // ---- Inspector Helpers ----
+    function currentUnitList() {
+      if (state.searchRes && state.searchRes.units) return state.searchRes.units;
+      return state.inspect?.mlp_neurons || [];
+    }
+
+    function renderInspect() {
+      const ins = state.inspect;
+      if (!ins) return;
+      $("xrayTargetLabel").innerHTML =
+        `Inspecting pos ${ins.pos}: <strong>"${visTokenHtml(ins.token_text)}"</strong> <span class="muted">(id ${ins.token_id}) → predicting next</span>`;
+
+      // Component Energy Share Bar
+      const es = ins.energy_share;
+      if (es) {
+        $("shareMlp").style.width = `${es.mlp_pct}%`;
+        $("shareAttn").style.width = `${es.attn_pct}%`;
+        $("shareEmb").style.width = `${es.emb_pct}%`;
+        $("shareText").innerHTML =
+          `<span style="color:var(--mauve);">MLP ${es.mlp_pct}%</span> · <span style="color:var(--blue);">Attention ${es.attn_pct}%</span> · <span style="color:var(--teal);">Embedding ${es.emb_pct}%</span>`;
+      }
+
+      if (ins.causal_diff) {
+        const kb = $("klBadge");
+        kb.style.display = "inline";
+        kb.textContent = `KL = ${ins.causal_diff.kl_div.toFixed(4)}`;
+      } else {
+        $("klBadge").style.display = "none";
+      }
+
+      $("allLayersBtn").classList.toggle("primary", state.selectedLayer === -1 && !state.searchRes);
+
+      renderUnitsLedger();
+      renderSamplingMicroscope();
+      renderAttention();
+      renderLogitLensAndNorms();
+      drawAtlasCanvas();
+    }
+
+    // ---- PANE 1: Neuron-Lens Featured Unit + Ranked Ledger ----
+    function renderUnitsLedger() {
+      const units = currentUnitList();
+      if (!units.length) {
+        $("featuredUnitBox").innerHTML = `<div class="muted mono">No units available.</div>`;
+        $("unitTableBody").innerHTML = "";
+        return;
+      }
+      if (state.selectedUnitIdx >= units.length) state.selectedUnitIdx = 0;
+      const u = units[state.selectedUnitIdx];
+      const toks = state.server.tokens;
+      const key = `${u.layer}:${u.neuron}`;
+      const steeredVal = state.steerNeurons[key];
+      const isSteered = steeredVal !== undefined;
+
+      // Search banner / table title
+      if (state.searchRes) {
+        const sr = state.searchRes;
+        const tokStr = sr.resolved_tokens.map((t) => `"${visTokenText(t.token)}"`).join(", ");
+        $("searchBanner").style.display = "block";
+        $("searchBanner").textContent = sr.mode === "unit"
+          ? `Direct unit ${sr.query}`
+          : `Search "${sr.query}" (${sr.mode}) ${tokStr ? "→ " + tokStr : ""}`;
+        $("unitTableTitle").textContent = `Matches (${units.length} of ${sr.total_neurons_scanned.toLocaleString()} units)`;
+        $("clearSearchBtn").style.display = "inline-block";
+      } else {
+        $("searchBanner").style.display = "none";
+        $("unitTableTitle").textContent = state.selectedLayer === -1
+          ? `Top Active Units · All Layers`
+          : `Top Active Units · Layer ${state.selectedLayer}`;
+        $("clearSearchBtn").style.display = "none";
+      }
+
+      // Fires-on inline prompt strip
+      const seqActs = u.seq_acts || [];
+      const maxAbs = Math.max(...seqActs.map((v) => Math.abs(v)), 1e-6);
+      const firesStrip = toks.map((t, i) => {
+        const v = seqActs[i] || 0;
+        const mag = Math.min(1, Math.abs(v) / maxAbs);
+        let bg = "transparent", fg = "var(--subtext0)";
+        if (mag > 0.14) {
+          const a = (0.14 + mag * 0.54).toFixed(2);
+          bg = v >= 0 ? `rgba(166, 227, 161, ${a})` : `rgba(243, 139, 168, ${a})`;
+          fg = "var(--text)";
+        }
+        return `<span class="fire-tok ${i === state.selectedPos ? "cur" : ""}" data-jump="${i}" style="background:${bg};color:${fg};" title="pos ${i} (${escapeHtml(t.text)}): act = ${v.toFixed(3)}">${visTokenHtml(t.text)}</span>`;
+      }).join("");
+
+      const vocabTrigs = (u.vocab_triggers || []).map((tr) =>
+        `<span class="lens-chip" title="SwiGLU weight score ${tr.score.toFixed(2)}"><span>${visTokenHtml(tr.token)}</span><span class="muted">${tr.score >= 0 ? "+" : ""}${tr.score.toFixed(1)}</span></span>`
+      ).join("");
+
+      const maxLogit = Math.max(
+        ...u.boosted.map((x) => Math.abs(x.logit)),
+        ...u.suppressed.map((x) => Math.abs(x.logit)),
+        1e-6
+      );
+      const posBars = u.boosted.slice(0, 5).map((t) => `
+        <div class="bar-list-row">
+          <span class="truncate" title="id ${t.id}">${visTokenHtml(t.token)}</span>
+          <div class="mini-track"><div class="mini-fill-pos" style="width:${(Math.abs(t.logit) / maxLogit * 100).toFixed(0)}%;"></div></div>
+          <span style="text-align:right; color:var(--green);">+${t.logit.toFixed(2)}</span>
+        </div>
+      `).join("");
+      const negBars = u.suppressed.slice(0, 5).map((t) => `
+        <div class="bar-list-row">
+          <span class="truncate" title="id ${t.id}">${visTokenHtml(t.token)}</span>
+          <div class="mini-track"><div class="mini-fill-neg" style="width:${(Math.abs(t.logit) / maxLogit * 100).toFixed(0)}%;"></div></div>
+          <span style="text-align:right; color:var(--red);">${t.logit.toFixed(2)}</span>
+        </div>
+      `).join("");
+
+      const bandTitle = u.depth_band.charAt(0).toUpperCase() + u.depth_band.slice(1) + " layers";
+      const actColor = u.activation >= 0 ? "var(--green)" : "var(--red)";
+
+      $("featuredUnitBox").innerHTML = `
+        <div class="unit-hero ${isSteered ? "steered" : ""}">
+          <div class="unit-hero-top">
+            <div>
+              <div class="unit-big-id">L${u.layer}n${u.neuron}</div>
+              <div class="unit-sub">
+                <span style="color:${bandColor(u.depth_band)}; font-weight:600;">${bandTitle}</span>·
+                <span class="mono" style="color:${actColor};">act ${u.activation >= 0 ? "+" : ""}${u.activation.toFixed(3)}</span>
+                ${u.impact !== undefined ? `· <span class="mono muted">impact ${u.impact.toFixed(2)}</span>` : ""}
+                ${isSteered ? `· <strong class="mono" style="color:var(--peach);">clamped ${steeredVal}</strong>` : ""}
+              </div>
+            </div>
+            <div style="display:flex; flex-wrap:wrap; align-items:center; gap:5px;">
+              <span class="mono muted" style="font-size:11px; margin-right:4px;">${state.selectedUnitIdx + 1} / ${units.length}</span>
+              <button id="prevUnitBtn" class="btn icon" title="Previous unit">▲</button>
+              <button id="nextUnitBtn" class="btn icon" title="Next unit">▼</button>
+              <button class="btn sm danger" data-steer="${key}" data-val="0">Zero</button>
+              <button class="btn sm good" data-steer="${key}" data-val="8">Steer +8</button>
+              <button class="btn sm accent" data-steer="${key}" data-val="-8">-8</button>
+              ${isSteered ? `<button class="btn sm" data-unsteer="${key}">Clear</button>` : ""}
+            </div>
+          </div>
+
+          <div class="nl-grid">
+            <div>
+              <div class="nl-col-head">Fires on</div>
+              <div class="fires-strip">${firesStrip}</div>
+              <div class="nl-col-head" style="margin-top:8px;">In the weights (vocab triggers)</div>
+              <div style="display:flex; flex-wrap:wrap; gap:4px; font-family:var(--mono); font-size:11px;">${vocabTrigs}</div>
+            </div>
+            <div>
+              <div class="nl-col-head">Writes (makes the model say)</div>
+              <div class="nl-row">
+                <span class="nl-sign pos">+</span>
+                <div>${posBars}</div>
+              </div>
+              <div class="nl-row">
+                <span class="nl-sign neg">−</span>
+                <div>${negBars}</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+
+      $("prevUnitBtn").addEventListener("click", () => {
+        state.selectedUnitIdx = (state.selectedUnitIdx - 1 + units.length) % units.length;
+        renderUnitsLedger(); drawAtlasCanvas();
+      });
+      $("nextUnitBtn").addEventListener("click", () => {
+        state.selectedUnitIdx = (state.selectedUnitIdx + 1) % units.length;
+        renderUnitsLedger(); drawAtlasCanvas();
+      });
+      $("featuredUnitBox").querySelectorAll("[data-steer]").forEach((b) => {
+        b.addEventListener("click", () => {
+          state.steerNeurons[b.dataset.steer] = parseFloat(b.dataset.val);
+          refreshAfterIntervention();
+        });
+      });
+      $("featuredUnitBox").querySelectorAll("[data-unsteer]").forEach((b) => {
+        b.addEventListener("click", () => {
+          delete state.steerNeurons[b.dataset.unsteer];
+          refreshAfterIntervention();
+        });
+      });
+      $("featuredUnitBox").querySelectorAll("[data-jump]").forEach((el) => {
+        el.addEventListener("click", () => selectTokenPos(Number(el.dataset.jump)));
+      });
+
+      // Compact ranked ledger rows
+      $("unitTableBody").innerHTML = units.map((item, idx) => {
+        const topSays = item.boosted.slice(0, 3).map((t) => visTokenText(t.token)).join(" · ");
+        const topTrig = (item.vocab_triggers || []).slice(0, 2).map((t) => visTokenText(t.token)).join(" · ");
+        const c = item.activation >= 0 ? "var(--green)" : "var(--red)";
+        return `
+          <tr class="u-row ${idx === state.selectedUnitIdx ? "selected" : ""}" data-uidx="${idx}">
+            <td style="font-weight:700; color:var(--text);">L${item.layer}n${item.neuron}</td>
+            <td><span class="band-dot" style="background:${bandColor(item.depth_band)};"></span>${item.depth_band}</td>
+            <td style="text-align:right; color:${c};">${item.activation >= 0 ? "+" : ""}${item.activation.toFixed(2)}</td>
+            <td class="truncate" style="max-width:165px; color:var(--green);">${escapeHtml(topSays)}</td>
+            <td class="truncate muted" style="max-width:120px;">${escapeHtml(topTrig)}</td>
+          </tr>
+        `;
+      }).join("");
+
+      $("unitTableBody").querySelectorAll(".u-row").forEach((tr) => {
+        tr.addEventListener("click", () => {
+          state.selectedUnitIdx = Number(tr.dataset.uidx);
+          renderUnitsLedger(); drawAtlasCanvas();
+        });
+      });
+    }
+
+    // ---- PANE 2: SAMPLING MICROSCOPE (Exact 32k Raw % + Live Filtered %) ----
+    function renderSamplingMicroscope() {
+      const smp = state.inspect?.sampling;
+      if (!smp) return;
+
+      const temp = parseFloat($("wiTemp").value);
+      const topk = parseInt($("wiTopk").value, 10);
+      const topp = parseFloat($("wiTopp").value);
+      $("wiTempVal").textContent = temp.toFixed(2);
+      $("wiTopkVal").textContent = topk === 0 ? "off" : String(topk);
+      $("wiToppVal").textContent = topp.toFixed(2);
+
+      const logits = smp.top_logits;
+      const raw32k = smp.top_raw_probs || [];
+      const ids = smp.top_ids;
+      const toks = smp.top_tokens;
+      const n = logits.length;
+
+      // Filtered probabilities over top-48 under (temp, top_k, top_p)
+      let tempProbs;
+      if (temp <= 0.001) {
+        tempProbs = logits.map((_, i) => (i === 0 ? 1.0 : 0.0));
+      } else {
+        const scaled = logits.map((l) => l / temp);
+        const maxS = Math.max(...scaled);
+        const exps = scaled.map((s) => Math.exp(s - maxS));
+        const sumE = exps.reduce((a, b) => a + b, 0);
+        tempProbs = exps.map((e) => e / sumE);
+      }
+
+      const kept = new Array(n).fill(true);
+      if (topk > 0 && topk < n) { for (let i = topk; i < n; i++) kept[i] = false; }
+      if (temp > 0.001 && topp < 1.0) {
+        let kSum = 0;
+        for (let i = 0; i < n; i++) if (kept[i]) kSum += tempProbs[i];
+        let cum = 0;
+        for (let i = 0; i < n; i++) {
+          if (!kept[i]) continue;
+          const p = tempProbs[i] / Math.max(kSum, 1e-12);
+          if (i > 0 && cum >= topp) kept[i] = false;
+          cum += p;
+        }
+      }
+
+      let finalSum = 0;
+      for (let i = 0; i < n; i++) if (kept[i]) finalSum += tempProbs[i];
+      const finalProbs = tempProbs.map((p, i) => (kept[i] ? p / Math.max(finalSum, 1e-12) : 0));
+
+      let effH = 0, keptCount = 0;
+      for (let i = 0; i < n; i++) {
+        if (kept[i]) {
+          keptCount++;
+          if (finalProbs[i] > 1e-12) effH -= finalProbs[i] * Math.log2(finalProbs[i]);
+        }
+      }
+      const massPct = ((smp.top_mass || 0) * 100).toFixed(1);
+      $("whatifStats").textContent =
+        `32k raw H=${smp.entropy.toFixed(2)}b (top-48 holds ${massPct}%) · filtered H=${effH.toFixed(2)}b (${(2 ** Math.min(effH, 20)).toFixed(1)} choices, ${keptCount} kept)`;
+
+      let html = "";
+      let drewCut = false;
+      const showN = Math.min(18, n);
+      for (let i = 0; i < showN; i++) {
+        const isKept = kept[i];
+        if (!isKept && !drewCut) {
+          drewCut = true;
+          html += `<div class="cut-line">masked to −∞ by top_k / top_p</div>`;
+        }
+        const isActual = smp.actual_next_id === ids[i];
+        const fProb = isKept ? finalProbs[i] : tempProbs[i];
+        const rProb = raw32k[i] || 0;
+        const barColor = isActual ? "var(--green)" : (isKept ? "var(--mauve)" : "var(--surface2)");
+        html += `
+          <div class="smp-row ${isKept ? "" : "cut"} ${isActual ? "actual" : ""}">
+            <span class="truncate" title="id ${ids[i]}">${visTokenHtml(toks[i])}${isActual ? " ✓" : ""}</span>
+            <div class="dual-bar">
+              <div class="bar-filt" style="width:${Math.min(100, fProb * 100).toFixed(1)}%;background:${barColor};"></div>
+              <div class="bar-raw" style="width:${Math.min(100, rProb * 100).toFixed(1)}%;" title="Exact 32k raw prob: ${(rProb * 100).toFixed(1)}%"></div>
+            </div>
+            <span style="text-align:right;">${(fProb * 100).toFixed(1)}%</span>
+            <span style="text-align:right; color:var(--teal);">${(rProb * 100).toFixed(1)}%</span>
+            <span style="text-align:right; color:var(--subtext0);">${logits[i].toFixed(2)}</span>
+            <div style="text-align:right;">
+              <button class="btn sm accent" data-force-id="${ids[i]}">Branch</button>
+            </div>
+          </div>
+        `;
+      }
+      $("probBars").innerHTML = html;
+      $("probBars").querySelectorAll("[data-force-id]").forEach((b) => {
+        b.addEventListener("click", () => branchWithToken(Number(b.dataset.forceId)));
+      });
+
+      const diff = state.inspect.causal_diff;
+      if (diff) {
+        const verdict = diff.kl_div < 0.02 ? "redundant" : (diff.kl_div < 0.25 ? "clear shift" : "major rewrite!");
+        const gained = diff.gained.slice(0, 6).map((g) =>
+          `<div class="diff-row"><span>${visTokenHtml(g.token)}</span><span style="color:var(--green);">+${(g.dp * 100).toFixed(2)}%</span></div>`
+        ).join("");
+        const dropped = diff.dropped.slice(0, 6).map((d) =>
+          `<div class="diff-row"><span>${visTokenHtml(d.token)}</span><span style="color:var(--red);">${(d.dp * 100).toFixed(2)}%</span></div>`
+        ).join("");
+        $("causalDiffBox").innerHTML = `
+          <div class="diff-box">
+            <div>
+              <div class="mono" style="font-size:11px; color:var(--green); font-weight:700; margin-bottom:4px;">Gained ΔP · KL=${diff.kl_div.toFixed(4)} (${verdict})</div>
+              ${gained}
+            </div>
+            <div>
+              <div class="mono" style="font-size:11px; color:var(--red); font-weight:700; margin-bottom:4px;">Dropped ΔP (vs. clean)</div>
+              ${dropped}
+            </div>
+          </div>
+        `;
+      } else {
+        $("causalDiffBox").innerHTML = "";
+      }
+    }
+
+    // ---- PANE 3: GQA ATTENTION ----
+    function renderAttention() {
+      const ins = state.inspect;
+      if (!ins) return;
+      const attn = ins.attention;
+      const toks = state.server.tokens;
+      $("attnLayerTitle").textContent =
+        `Layer ${attn.layer} (${attn.depth_band} · ${attn.n_heads}Q : ${attn.n_kv_heads}KV)`;
+      $("clearSpotBtn").style.display = state.spotlightHead ? "inline-block" : "none";
+
+      const endPos = ins.pos + 1;
+      const startCol = Math.max(0, endPos - 20);
+      let hm = `<table class="hm-tbl"><thead><tr><th>Head</th>`;
+      for (let c = startCol; c < endPos; c++) {
+        const shortLbl = visTokenText(toks[c].text).trim().slice(0, 4) || "␣";
+        hm += `<th title="pos ${c}: ${escapeHtml(toks[c].text)}">${escapeHtml(shortLbl)}</th>`;
+      }
+      hm += `</tr></thead><tbody>`;
+      attn.heads.forEach((h) => {
+        hm += `<tr><td style="text-align:left; padding-right:6px; color:var(--sapphire);">Q${h.head}<span class="muted">·kv${h.kv_head}</span></td>`;
+        for (let c = startCol; c < endPos; c++) {
+          const w = h.weights[c] || 0;
+          const a = Math.min(0.95, Math.max(0.05, Math.pow(w, 0.55)));
+          const txt = w >= 0.09 ? Math.round(w * 100) : "";
+          hm += `<td><div class="hm-cell" style="background:rgba(137,180,250,${a.toFixed(2)});color:${w > 0.35 ? "var(--crust)" : "var(--text)"};" title="Q${h.head} → pos ${c} (${escapeHtml(toks[c].text)}): ${(w * 100).toFixed(1)}%">${txt}</div></td>`;
+        }
+        hm += `</tr>`;
+      });
+      hm += `</tbody></table>`;
+      $("attnHeatmap").innerHTML = hm;
+
+      const groups = new Map();
+      attn.heads.forEach((h) => {
+        if (!groups.has(h.kv_head)) groups.set(h.kv_head, []);
+        groups.get(h.kv_head).push(h);
+      });
+
+      let gHtml = "";
+      groups.forEach((heads, kvIdx) => {
+        const rows = heads.map((h) => {
+          const isAbl = state.ablateHeads.some(([l, hi]) => l === attn.layer && hi === h.head);
+          const isSpot = state.spotlightHead && state.spotlightHead.layer === attn.layer && state.spotlightHead.head === h.head;
+          const topSrc = h.weights
+            .map((w, p) => ({ p, w })).sort((a, b) => b.w - a.w).slice(0, 4)
+            .map((x) => `<span class="lens-chip" data-jump="${x.p}" style="cursor:pointer;"><span>${visTokenHtml(toks[x.p].text)}</span><span class="muted">${(x.w * 100).toFixed(0)}%</span></span>`)
+            .join("");
+          const says = h.boosted.slice(0, 4).map((t) =>
+            `<span class="lens-chip" style="border-color:rgba(166,227,161,0.35); color:var(--green);">${visTokenHtml(t.token)} +${t.logit.toFixed(2)}</span>`
+          ).join("");
+          return `
+            <div class="h-item ${isSpot ? "spot" : ""} ${isAbl ? "abl" : ""}">
+              <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:6px; margin-bottom:5px;">
+                <span class="mono" style="font-size:12px;"><strong style="color:var(--blue);">L${attn.layer}Q${h.head}</strong> <span class="muted">· ‖out‖=${h.norm.toFixed(2)}</span></span>
+                <div style="display:flex; gap:5px;">
+                  <button class="btn sm accent" data-spot="${h.head}">${isSpot ? "Spotlighting" : "Spotlight"}</button>
+                  <button class="btn sm ${isAbl ? "good" : "danger"}" data-abl="${h.head}">${isAbl ? "Restore" : "Ablate"}</button>
+                </div>
+              </div>
+              <div style="display:flex; flex-wrap:wrap; gap:4px; align-items:center; margin-bottom:4px; font-family:var(--mono); font-size:11px;">
+                <span class="muted" style="width:62px;">Fires on</span>${topSrc}
+              </div>
+              <div style="display:flex; flex-wrap:wrap; gap:4px; align-items:center; font-family:var(--mono); font-size:11px;">
+                <span class="muted" style="width:62px;">Writes +</span>${says}
+              </div>
+            </div>
+          `;
+        }).join("");
+        gHtml += `
+          <div class="kv-grp">
+            <div class="kv-grp-head"><span>KV Group ${kvIdx}</span><span class="muted">1 shared K,V cache · ${heads.length} Q heads</span></div>
+            ${rows}
+          </div>
+        `;
+      });
+      $("gqaGroupsList").innerHTML = gHtml;
+      $("gqaGroupsList").querySelectorAll("[data-spot]").forEach((b) => {
+        b.addEventListener("click", () => {
+          const hIdx = Number(b.dataset.spot);
+          const headObj = attn.heads.find((x) => x.head === hIdx);
+          if (state.spotlightHead && state.spotlightHead.layer === attn.layer && state.spotlightHead.head === hIdx) {
+            state.spotlightHead = null; state.colorMode = "gradient"; $("colorModeSelect").value = "gradient";
+          } else {
+            state.spotlightHead = { layer: attn.layer, head: hIdx, weights: headObj.weights };
+            state.colorMode = "spotlight"; $("colorModeSelect").value = "spotlight";
+          }
+          renderTokenStream(); renderAttention();
+        });
+      });
+      $("gqaGroupsList").querySelectorAll("[data-abl]").forEach((b) => {
+        b.addEventListener("click", () => toggleHeadAblate(attn.layer, Number(b.dataset.abl)));
+      });
+      $("gqaGroupsList").querySelectorAll("[data-jump]").forEach((el) => {
+        el.addEventListener("click", () => selectTokenPos(Number(el.dataset.jump)));
+      });
+    }
+
+    // ---- PANE 4: LOGIT LENS & NORMS ----
+    function renderLogitLensAndNorms() {
+      const ins = state.inspect;
+      if (!ins) return;
+
+      const norms = ins.layer_norms;
+      const nL = norms.attn_outs.length;
+      const maxVal = Math.max(...norms.residuals, ...norms.attn_outs, ...norms.mlp_outs, 1e-6);
+      const W = 560, H = 128, padL = 34, padR = 10, padT = 12, padB = 22;
+      const plotW = W - padL - padR, plotH = H - padT - padB;
+      const stepX = plotW / (nL + 1);
+
+      let bars = "", pts = [];
+      for (let i = 0; i <= nL; i++) {
+        const cx = padL + (i + 0.5) * stepX;
+        const ry = padT + plotH * (1 - norms.residuals[i] / maxVal);
+        pts.push(`${cx.toFixed(1)},${ry.toFixed(1)}`);
+        if (i > 0) {
+          const aH = plotH * (norms.attn_outs[i - 1] / maxVal);
+          const mH = plotH * (norms.mlp_outs[i - 1] / maxVal);
+          const bw = Math.max(4, stepX * 0.28);
+          bars += `<rect x="${(cx - bw - 1).toFixed(1)}" y="${(padT + plotH - aH).toFixed(1)}" width="${bw.toFixed(1)}" height="${aH.toFixed(1)}" rx="2" fill="var(--blue)" opacity="0.85"><title>L${i - 1} ||attn|| = ${norms.attn_outs[i - 1].toFixed(2)}</title></rect>`;
+          bars += `<rect x="${(cx + 1).toFixed(1)}" y="${(padT + plotH - mH).toFixed(1)}" width="${bw.toFixed(1)}" height="${mH.toFixed(1)}" rx="2" fill="var(--peach)" opacity="0.85"><title>L${i - 1} ||mlp|| = ${norms.mlp_outs[i - 1].toFixed(2)}</title></rect>`;
+        }
+        const lbl = i === 0 ? "Emb" : `L${i - 1}`;
+        bars += `<text x="${cx.toFixed(1)}" y="${H - 5}" text-anchor="middle" font-size="9.5" fill="var(--subtext0)" font-family="var(--mono)">${lbl}</text>`;
+      }
+
+      $("normsChartBox").innerHTML = `
+        <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px; font-family:var(--mono); font-size:11px; margin-bottom:4px;">
+          <span style="color:var(--subtext1);">Sublayer L2 Vector Norms (pos ${ins.pos})</span>
+          <span style="display:flex; gap:10px;">
+            <span style="color:var(--lavender);">● ||residual|| (peak ${Math.max(...norms.residuals).toFixed(1)})</span>
+            <span style="color:var(--blue);">■ ||attn|| (peak ${Math.max(...norms.attn_outs).toFixed(1)})</span>
+            <span style="color:var(--peach);">■ ||mlp|| (peak ${Math.max(...norms.mlp_outs).toFixed(1)})</span>
+          </span>
+        </div>
+        <svg viewBox="0 0 ${W} ${H}" style="width:100%; height:128px; display:block;">
+          <line x1="${padL}" y1="${padT + plotH}" x2="${W - padR}" y2="${padT + plotH}" stroke="var(--surface1)" />
+          <line x1="${padL}" y1="${padT + plotH * 0.5}" x2="${W - padR}" y2="${padT + plotH * 0.5}" stroke="var(--surface0)" stroke-dasharray="3 3" />
+          <text x="${padL - 5}" y="${padT + 8}" text-anchor="end" font-size="9.5" fill="var(--subtext0)" font-family="var(--mono)">${maxVal.toFixed(1)}</text>
+          <text x="${padL - 5}" y="${padT + plotH * 0.5 + 3}" text-anchor="end" font-size="9.5" fill="var(--subtext0)" font-family="var(--mono)">${(maxVal / 2).toFixed(1)}</text>
+          <text x="${padL - 5}" y="${padT + plotH}" text-anchor="end" font-size="9.5" fill="var(--subtext0)" font-family="var(--mono)">0</text>
+          ${bars}
+          <polyline fill="none" stroke="var(--lavender)" stroke-width="2" points="${pts.join(" ")}" />
+          ${pts.map((pt, i) => {
+            const [x, y] = pt.split(",");
+            return `<circle cx="${x}" cy="${y}" r="2.8" fill="var(--lavender)"></circle>`;
+          }).join("")}
+        </svg>
+      `;
+
+      $("logitLensList").innerHTML = ins.logit_lens.map((row) => {
+        const [r, g, b] = mochaGradientRgb(row.entropy);
+        const chips = row.top.slice(0, 5).map((t) =>
+          `<span class="lens-chip"><span>${visTokenHtml(t.token)}</span><span class="muted">${(t.prob * 100).toFixed(0)}%</span></span>`
+        ).join("");
+        return `
+          <div class="lens-row ${row.layer === state.selectedLayer ? "active" : ""}" data-ll="${row.layer}">
+            <strong style="color:var(--text);">${row.label}</strong>
+            <span style="color:${bandColor(row.depth_band)}; font-size:10.5px;">${row.depth_band}</span>
+            <span style="color:rgb(${r},${g},${b});">${row.entropy.toFixed(2)}b</span>
+            <div style="display:flex; flex-wrap:wrap; gap:4px;">${chips}</div>
+          </div>
+        `;
+      }).join("");
+      $("logitLensList").querySelectorAll("[data-ll]").forEach((el) => {
+        el.addEventListener("click", () => {
+          const l = Number(el.dataset.ll);
+          if (l >= 0) { state.selectedLayer = l; state.searchRes = null; state.selectedUnitIdx = 0; runInspect(); }
+        });
+      });
+    }
+
+    // ---- Actions ----
+    function setActiveTab(tab) {
+      state.activeXTab = tab;
+      document.querySelectorAll("[data-xtab]").forEach((b) => b.classList.toggle("active", b.dataset.xtab === tab));
+      document.querySelectorAll(".inspector-pane").forEach((p) => p.classList.remove("active"));
+      $(`pane-${tab}`).classList.add("active");
+    }
+
+    function toggleHeadAblate(layer, head) {
+      const idx = state.ablateHeads.findIndex(([l, h]) => l === layer && h === head);
+      if (idx >= 0) state.ablateHeads.splice(idx, 1);
+      else state.ablateHeads.push([layer, head]);
+      refreshAfterIntervention();
+    }
+
+    async function refreshAfterIntervention() {
+      try {
+        setStatus("applying interventions...");
+        state.server = await api("/api/state", interventionPayload());
+        renderGlobal();
+        await runInspect();
+        setStatus("ready");
+      } catch (e) { setStatus(e.message, true); }
+    }
+
+    async function runInspect() {
+      if (!state.server || state.server.tokens.length === 0) return;
+      state.selectedPos = Math.max(0, Math.min(state.selectedPos, state.server.tokens.length - 1));
+      try {
+        const res = await api("/api/inspect", {
+          pos: state.selectedPos,
+          layer_idx: state.selectedLayer,
+          ...interventionPayload(),
+        });
+        state.inspect = res;
+        if (state.spotlightHead && state.spotlightHead.layer === res.attention.layer) {
+          const h = res.attention.heads.find((x) => x.head === state.spotlightHead.head);
+          if (h) state.spotlightHead.weights = h.weights;
+        }
+        renderInspect();
+        if (state.colorMode === "spotlight") renderTokenStream();
+      } catch (e) { setStatus(e.message, true); }
+    }
+
+    async function doSearch(queryOverride = null, modeOverride = null) {
+      const mode = modeOverride || state.searchMode;
+      const q = mode === "random" ? "random" : (queryOverride !== null ? queryOverride : $("globalSearchInput").value).trim();
+      if (!q) return;
+      if (mode !== "random") $("globalSearchInput").value = q;
+      try {
+        setStatus(mode === "random" ? "picking random unit..." : `searching "${q}"...`);
+        state.searchRes = await api("/api/search_units", {
+          query: q, mode, pos: state.selectedPos, top_n: 16, ...interventionPayload(),
+        });
+        state.selectedUnitIdx = 0;
+        if (state.searchRes.mode === "layer" && state.searchRes.units.length) {
+          state.selectedLayer = state.searchRes.units[0].layer;
+        }
+        setActiveTab("neurons");
+        renderUnitsLedger();
+        drawAtlasCanvas();
+        $("allLayersBtn").classList.remove("primary");
+        setStatus("ready");
+      } catch (e) { setStatus(e.message, true); }
+    }
+
+    async function switchCheckpoint(path) {
+      if (state.server && state.server.model.path === path) return;
+      try {
+        setStatus(`loading ${path}...`);
+        state.ablateHeads = []; state.steerNeurons = {}; state.spotlightHead = null; state.searchRes = null;
+        state.server = await api("/api/load_checkpoint", { path });
+        state.selectedLayer = -1; state.selectedUnitIdx = 0;
+        state.selectedPos = Math.max(0, state.server.tokens.length - 1);
+        renderGlobal(); await runInspect();
+        setStatus(`loaded ${shortCkptName(path)}`);
+      } catch (e) { setStatus(e.message, true); }
+    }
+
+    async function doGenerate(reroll = false) {
+      if (state.busy) return;
+      state.busy = true;
+      $("genBtn").disabled = true; $("rerollBtn").disabled = true;
+      setStatus(reroll ? "rerolling (KV cache rewind)..." : "generating...");
+      try {
+        const res = await api("/api/generate", { ...samplingParams(), reroll });
+        state.server = res;
+        state.selectedPos = Math.max(0, res.tokens.length - 1);
+        renderGlobal(); await runInspect();
+        setStatus("ready");
+      } catch (e) { setStatus(e.message, true); }
+      finally {
+        state.busy = false; $("genBtn").disabled = false;
+        $("rerollBtn").disabled = !state.server?.can_reroll;
+      }
+    }
+
+    async function branchWithToken(forcedId) {
+      if (state.busy) return;
+      state.busy = true;
+      setStatus(`branching with forced token #${forcedId}...`);
+      try {
+        const res = await api("/api/branch", {
+          pos: state.selectedPos, forced_token_id: forcedId, ...samplingParams(),
+        });
+        state.server = res;
+        state.selectedPos = Math.max(0, res.tokens.length - 1);
+        renderGlobal(); await runInspect();
+        setStatus("branched!");
+      } catch (e) { setStatus(e.message, true); }
+      finally { state.busy = false; }
+    }
+
+    // ---- Atlas Canvas Interactions ----
+    function atlasLayerAtEvent(e) {
+      const layers = state.inspect?.atlas_layers;
+      if (!layers) return -1;
+      const rect = $("atlasCanvas").getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const idx = Math.floor((x / rect.width) * layers.length);
+      return Math.max(0, Math.min(layers.length - 1, idx));
+    }
+
+    $("atlasCanvas").addEventListener("mousemove", (e) => {
+      const l = atlasLayerAtEvent(e);
+      if (l < 0) return;
+      const info = state.inspect.atlas_layers[l];
+      $("atlasHoverReadout").textContent =
+        `Layer ${l} (${info.depth_band}) · top L${l}n${info.top_neuron} (act ${info.top_act >= 0 ? "+" : ""}${info.top_act}) · ‖mlp‖ ${info.mlp_norm} · ‖attn‖ ${info.attn_norm}`;
+    });
+    $("atlasCanvas").addEventListener("click", (e) => {
+      const l = atlasLayerAtEvent(e);
+      if (l < 0) return;
+      state.selectedLayer = l;
+      state.searchRes = null;
+      state.selectedUnitIdx = 0;
+      runInspect();
+    });
+    window.addEventListener("resize", () => drawAtlasCanvas());
+
+    // ---- Event Wiring ----
+    $("guideToggleBtn").addEventListener("click", () => {
+      state.guidesOn = !state.guidesOn;
+      document.body.classList.toggle("hide-guides", !state.guidesOn);
+      $("guideToggleBtn").textContent = state.guidesOn ? "Guides: ON" : "Guides: OFF";
+      $("guideToggleBtn").classList.toggle("active", state.guidesOn);
+    });
+    $("openGuideModalBtn").addEventListener("click", () => $("guideModal").classList.add("open"));
+    $("closeGuideModalBtn").addEventListener("click", () => $("guideModal").classList.remove("open"));
+    $("guideModal").addEventListener("click", (e) => { if (e.target === $("guideModal")) $("guideModal").classList.remove("open"); });
+
+    document.querySelectorAll("[data-xtab]").forEach((b) => {
+      b.addEventListener("click", () => setActiveTab(b.dataset.xtab));
+    });
+    document.querySelectorAll("[data-smode]").forEach((b) => {
+      b.addEventListener("click", () => {
+        state.searchMode = b.dataset.smode;
+        document.querySelectorAll("[data-smode]").forEach((x) => x.classList.toggle("active", x === b));
+        if ($("globalSearchInput").value.trim()) doSearch();
+      });
+    });
+    $("globalSearchBtn").addEventListener("click", () => doSearch());
+    $("globalSearchInput").addEventListener("keydown", (e) => { if (e.key === "Enter") doSearch(); });
+    $("randomUnitBtn").addEventListener("click", () => doSearch("random", "random"));
+    document.querySelectorAll("[data-qq]").forEach((b) => b.addEventListener("click", () => doSearch(b.dataset.qq)));
+    $("clearSearchBtn").addEventListener("click", () => {
+      state.searchRes = null; state.selectedUnitIdx = 0;
+      renderUnitsLedger(); drawAtlasCanvas();
+      $("allLayersBtn").classList.toggle("primary", state.selectedLayer === -1);
+    });
+    $("allLayersBtn").addEventListener("click", () => {
+      state.selectedLayer = -1; state.searchRes = null; state.selectedUnitIdx = 0;
+      runInspect();
+    });
+
+    document.querySelectorAll("[data-pmode]").forEach((b) => {
+      b.addEventListener("click", () => {
+        state.promptMode = b.dataset.pmode;
+        document.querySelectorAll("[data-pmode]").forEach((x) => x.classList.toggle("active", x === b));
+        $("chatBuilder").style.display = state.promptMode === "chat" ? "block" : "none";
+        $("rawBuilder").style.display = state.promptMode === "raw" ? "block" : "none";
+      });
+    });
+
+    function syncSliders() {
+      $("tempVal").textContent = parseFloat($("tempSlider").value).toFixed(2);
+      $("topkVal").textContent = $("topkSlider").value === "0" ? "off" : $("topkSlider").value;
+      $("toppVal").textContent = parseFloat($("toppSlider").value).toFixed(2);
+      $("maxTokVal").textContent = $("maxTokSlider").value;
+    }
+    ["tempSlider", "topkSlider", "toppSlider", "maxTokSlider"].forEach((id) => {
+      $(id).addEventListener("input", () => {
+        syncSliders();
+        $("wiTemp").value = $("tempSlider").value;
+        $("wiTopk").value = Math.min(48, parseInt($("topkSlider").value, 10));
+        $("wiTopp").value = $("toppSlider").value;
+        renderSamplingMicroscope();
+      });
+    });
+    ["wiTemp", "wiTopk", "wiTopp"].forEach((id) => $(id).addEventListener("input", renderSamplingMicroscope));
+
+    $("genBtn").addEventListener("click", () => doGenerate(false));
+    $("rerollBtn").addEventListener("click", () => doGenerate(true));
+
+    $("appendTurnBtn").addEventListener("click", async () => {
+      try {
+        setStatus("appending turn...");
+        const res = await api("/api/append_turn", {
+          speaker: $("speakerSelect").value,
+          message: $("turnMsgInput").value,
+          add_pause: $("pauseCheck").checked,
+          next_speaker: $("nextSpeakerSelect").value,
+          pace: $("paceSelect").value,
+        });
+        $("turnMsgInput").value = ""; $("pauseCheck").checked = false;
+        state.server = res;
+        state.selectedPos = Math.max(0, res.tokens.length - 1);
+        renderGlobal(); await runInspect();
+        setStatus("ready");
+      } catch (e) { setStatus(e.message, true); }
+    });
+    $("turnMsgInput").addEventListener("keydown", (e) => { if (e.key === "Enter") $("appendTurnBtn").click(); });
+
+    $("applyRawBtn").addEventListener("click", async () => {
+      try {
+        setStatus("encoding OG prompt...");
+        state.server = await api("/api/set_prompt", { text: $("rawPromptInput").value, label: "OG Prompt · Raw" });
+        state.selectedPos = Math.max(0, state.server.tokens.length - 1);
+        renderGlobal(); await runInspect();
+        setStatus("ready");
+      } catch (e) { setStatus(e.message, true); }
+    });
+
+    $("presetSelect").addEventListener("change", async (e) => {
+      const id = e.target.value; if (!id) return;
+      const p = state.server.presets.find((x) => x.id === id); if (!p) return;
+      try {
+        setStatus(`loading ${p.name}...`);
+        $("stopEndCheck").checked = p.mode === "chat";
+        state.server = await api("/api/set_prompt", { text: p.text, label: `OG Prompt · ${p.name}` });
+        state.selectedPos = Math.max(0, state.server.tokens.length - 1);
+        renderGlobal(); await runInspect();
+        setStatus("ready");
+      } catch (err) { setStatus(err.message, true); }
+      e.target.value = "";
+    });
+
+    $("valSeedBtn").addEventListener("click", async () => {
+      try {
+        setStatus("sampling Twitch val_0000.bin...");
+        const seed = await api("/api/seed/val");
+        $("stopEndCheck").checked = true;
+        state.server = await api("/api/set_prompt", { text: seed.text, label: `OG Val Seed · ${seed.source}` });
+        state.selectedPos = Math.max(0, state.server.tokens.length - 1);
+        renderGlobal(); await runInspect();
+        setStatus(`seeded from ${seed.source}`);
+      } catch (e) { setStatus(e.message, true); }
+    });
+
+    $("resetBtn").addEventListener("click", async () => {
+      const p = state.server.presets[0];
+      state.ablateHeads = []; state.steerNeurons = {}; state.spotlightHead = null; state.searchRes = null;
+      state.server = await api("/api/set_prompt", { text: p.text, label: `OG Prompt · ${p.name}` });
+      state.selectedPos = Math.max(0, state.server.tokens.length - 1);
+      renderGlobal(); await runInspect();
+      setStatus("reset");
+    });
+
+    $("clearIntBtn").addEventListener("click", () => {
+      state.ablateHeads = []; state.steerNeurons = {}; refreshAfterIntervention();
+    });
+
+    $("viewModeSelect").addEventListener("change", (e) => { state.viewMode = e.target.value; renderTokenStream(); });
+    $("colorModeSelect").addEventListener("change", (e) => { state.colorMode = e.target.value; renderTokenStream(); });
+    $("clearSpotBtn").addEventListener("click", () => {
+      state.spotlightHead = null; state.colorMode = "gradient"; $("colorModeSelect").value = "gradient";
+      renderTokenStream(); renderAttention();
+    });
+
+    // ---- Boot (supports ?tab=neurons|sampling|attention|lens&q=LULW&guide=1) ----
+    (async function init() {
+      syncSliders();
+      const params = new URLSearchParams(window.location.search);
+      const tabParam = params.get("tab");
+      if (tabParam && ["neurons", "sampling", "attention", "lens"].includes(tabParam)) {
+        setActiveTab(tabParam);
+      }
+      try {
+        state.server = await api("/api/state");
+        state.selectedLayer = -1;
+        state.selectedPos = Math.max(0, state.server.tokens.length - 1);
+        renderGlobal();
+        await runInspect();
+        const qParam = params.get("q");
+        if (qParam) await doSearch(qParam, params.get("mode") || "says");
+        if (params.get("guide") === "1") $("guideModal").classList.add("open");
+        setStatus("ready");
+      } catch (e) { setStatus(`init error: ${e.message}`, true); }
+    })();
+  </script>
+</body>
+</html>
